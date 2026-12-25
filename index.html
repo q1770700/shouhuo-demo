@@ -239,7 +239,8 @@
         <div class="card" id="billBox"></div>
       </div>
       <div class="sec" style="margin-bottom:20px">
-        <button class="btn line" id="logout">退出登录</button>
+        <a class="btn line" href="admin.html" style="display:block;text-align:center;text-decoration:none;box-sizing:border-box">我是收货方 · 进管理端</a>
+        <button class="btn line" id="logout" style="margin-top:10px">退出登录</button>
       </div>
     </section>
   </div>
@@ -264,9 +265,9 @@
 /* ================= 基础 ================= */
 const $ = s => document.querySelector(s);
 let MODE = 'local';
-const api = async (path, opt = {}) => (MODE === 'local' ? mockApi(path, opt) : realApi(path, opt));
+const api = async (path, opt = {}) => (MODE === 'local' ? MiniDB.clientApi(path, opt) : realApi(path, opt));
 const apiForm = async (path, fd) => {
-  if (MODE === 'local') return mockApi(path, {method: 'POST', form: fd});
+  if (MODE === 'local') return MiniDB.clientApi(path, {method: 'POST', form: fd});
   const r = await fetch(path, {method: 'POST', body: fd, credentials: 'same-origin'});
   if (!r.ok) { let t = {}; try { t = await r.json(); } catch (e) {} throw new Error(t.detail || '提交失败'); }
   return {};
@@ -289,193 +290,421 @@ const badgeCls = st => st === 'paid' ? 'ok' : (st === 'priced' ? 'warn' : (['rej
 
 const state = { me: null, skus: [], com: {}, orders: [], filter: 'all', items: [] };
 
-/* ================= 本地演示模式（单文件版内置数据） ================= */
-const SKUS = [
-  {id:1,cat:'母婴',brand:'爱他美',name:'爱他美卓萃',spec:'1段 800g',unit:'罐',ref_price:20500,status:'on'},
-  {id:2,cat:'母婴',brand:'爱他美',name:'爱他美卓萃',spec:'2段 800g',unit:'罐',ref_price:19500,status:'on'},
-  {id:3,cat:'母婴',brand:'爱他美',name:'爱他美卓萃',spec:'3段 800g',unit:'罐',ref_price:18500,status:'on'},
-  {id:4,cat:'母婴',brand:'好奇',name:'好奇金装纸尿裤',spec:'S码 84片',unit:'包',ref_price:9500,status:'on'},
-  {id:5,cat:'母婴',brand:'好奇',name:'好奇金装纸尿裤',spec:'M码 76片',unit:'包',ref_price:9500,status:'on'},
-  {id:6,cat:'拍立得',brand:'富士',name:'instax mini 12',spec:'标准套装',unit:'台',ref_price:42000,status:'on'},
-  {id:7,cat:'拍立得',brand:'富士',name:'instax mini EVO',spec:'标准套装',unit:'台',ref_price:78000,status:'on'},
-  {id:8,cat:'拍立得',brand:'富士',name:'instax LiPlay',spec:'标准套装',unit:'台',ref_price:62000,status:'on'},
-  {id:9,cat:'拍立得',brand:'富士',name:'instax 相纸 mini',spec:'白框 10张',unit:'盒',ref_price:4200,status:'on'},
-  {id:10,cat:'拍立得',brand:'富士',name:'instax 相纸 mini',spec:'彩虹 10张',unit:'盒',ref_price:4600,status:'on'}
-];
-const EXPRESS = {shunfeng:'顺丰速运',yuantong:'圆通速递',zhongtong:'中通快递',yunda:'韵达快递',shentong:'申通快递',jd:'京东物流',jtexpress:'极兔速递',ems:'EMS',youzhengguonei:'邮政快递包裹'};
-const LABEL = {submitted:'待受理',accepted:'已受理',in_transit:'在途',arrived:'已签收待收货',received:'已收货',priced:'已核价',paid:'已打款',rejected:'已拒收',cancelled:'已取消',disputed:'争议中'};
+/* ================= MiniDB：报单端与管理端共用的本地库（localStorage） =================
+   用途：没有服务器时，两个页面在同一个浏览器/同一域名下共享同一份数据，
+        客户在报单端提交，管理端登录就能看到、收货核价打款，客户刷新即见「已打款」。 */
+(function () {
+  const K_USERS = 'sh_users';
+  const K_REPORTS = 'sh_reports';
+  const K_SKUS = 'sh_skus';
+  const K_LOGS = 'sh_logs';
+  const K_CUR = 'sh_cur';      // 当前客户手机号
+  const K_ADMIN = 'sh_admin';  // 当前管理端登录标记
 
-const LS = {
-  get(k, d){ try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? d : v; } catch(e){ return d; } },
-  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
-};
-const pad = n => (n < 10 ? '0' + n : '' + n);
-const stamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const err = m => { throw new Error(m); };
-const curPhone = () => LS.get('sh_cur', '');
-
-function seedReports(phone){
-  const now = Date.now();
-  const t = h => stamp(new Date(now - h * 3600 * 1000));
-  const mk = (o) => Object.assign({
-    id: 0, code: '', phone, note: '', status:'submitted',
-    accepted_at:null, arrived_at:null, received_at:null, priced_at:null, paid_at:null,
-    items: [], receipt: null, settle: null, payment: null, disputes: []
-  }, o);
-  const list = [];
-
-  // 1 待受理
-  const it1 = [{id:1, sku_id:6, sku_name:'instax mini 12', spec:'标准套装', qty:2, expect_price:42000}];
-  list.push(mk({code:'SH'+t(2).slice(2,10).replace(/-/g,'')+'0001', status:'submitted', express_com:'shunfeng', express_no:'SF1234567890', created_at:t(2), note:'两箱，外观完好', items:it1}));
-
-  // 2 已核价
-  const it2 = [
-    {id:1, sku_id:1, sku_name:'爱他美卓萃', spec:'1段 800g', qty:6, expect_price:20500},
-    {id:2, sku_id:4, sku_name:'好奇金装纸尿裤', spec:'S码 84片', qty:4, expect_price:9500}
+  const EXPRESS = { shunfeng: '顺丰速运', yuantong: '圆通速递', zhongtong: '中通快递', yunda: '韵达快递', shentong: '申通快递', jd: '京东物流', jtexpress: '极兔速递', ems: 'EMS', youzhengguonei: '邮政快递包裹' };
+  const LABEL = { submitted: '待受理', accepted: '已受理', in_transit: '在途', arrived: '已签收待收货', received: '已收货', priced: '已核价', paid: '已打款', rejected: '已拒收', cancelled: '已取消', disputed: '争议中' };
+  const DEFAULT_SKUS = [
+    { id: 1, cat: '母婴', brand: '爱他美', name: '爱他美卓萃', spec: '1段 800g', unit: '罐', ref_price: 20500, sort: 1, status: 'on' },
+    { id: 2, cat: '母婴', brand: '爱他美', name: '爱他美卓萃', spec: '2段 800g', unit: '罐', ref_price: 19500, sort: 2, status: 'on' },
+    { id: 3, cat: '母婴', brand: '爱他美', name: '爱他美卓萃', spec: '3段 800g', unit: '罐', ref_price: 18500, sort: 3, status: 'on' },
+    { id: 4, cat: '母婴', brand: '好奇', name: '好奇金装纸尿裤', spec: 'S码 84片', unit: '包', ref_price: 9500, sort: 4, status: 'on' },
+    { id: 5, cat: '母婴', brand: '好奇', name: '好奇金装纸尿裤', spec: 'M码 76片', unit: '包', ref_price: 9500, sort: 5, status: 'on' },
+    { id: 6, cat: '拍立得', brand: '富士', name: 'instax mini 12', spec: '标准套装', unit: '台', ref_price: 42000, sort: 6, status: 'on' },
+    { id: 7, cat: '拍立得', brand: '富士', name: 'instax mini EVO', spec: '标准套装', unit: '台', ref_price: 78000, sort: 7, status: 'on' },
+    { id: 8, cat: '拍立得', brand: '富士', name: 'instax LiPlay', spec: '标准套装', unit: '台', ref_price: 62000, sort: 8, status: 'on' },
+    { id: 9, cat: '拍立得', brand: '富士', name: 'instax 相纸 mini', spec: '白框 10张', unit: '盒', ref_price: 4200, sort: 9, status: 'on' },
+    { id: 10, cat: '拍立得', brand: '富士', name: 'instax 相纸 mini', spec: '彩虹 10张', unit: '盒', ref_price: 4600, sort: 10, status: 'on' }
   ];
-  const rc2 = [{report_item_id:1, real_qty:6, grade:'良', real_price:19500, deduction:0, remark:''},
-               {report_item_id:2, real_qty:4, grade:'一般', real_price:9000, deduction:1000, remark:'一包压痕'}];
-  const goods2 = 19500*6 + 9000*4, ded2 = 1000, fr2 = 1500;
-  list.push(mk({code:'SH'+t(20).slice(2,10).replace(/-/g,'')+'0002', status:'priced', express_com:'yunda', express_no:'YD9988776655',
-    created_at:t(26), accepted_at:t(25), arrived_at:t(21), received_at:t(20), priced_at:t(20), items:it2,
-    receipt:{items:rc2}, settle:{goods_amount:goods2, deduction:ded2, freight:fr2, amount:goods2-ded2+fr2}}));
 
-  // 3 已打款
-  const it3 = [{id:1, sku_id:7, sku_name:'instax mini EVO', spec:'标准套装', qty:1, expect_price:78000}];
-  const goods3 = 76000, fr3 = -1000;
-  list.push(mk({code:'SH'+t(70).slice(2,10).replace(/-/g,'')+'0003', status:'paid', express_com:'zhongtong', express_no:'7531246800',
-    created_at:t(72), accepted_at:t(71), arrived_at:t(70), received_at:t(69), priced_at:t(69), paid_at:t(68), items:it3,
-    receipt:{items:[{report_item_id:1, real_qty:1, grade:'良', real_price:76000, deduction:0, remark:''}]},
-    settle:{goods_amount:goods3, deduction:0, freight:fr3, amount:goods3+fr3},
-    payment:{code:'PAY'+t(68).slice(2,10).replace(/-/g,'')+'0001', amount:goods3+fr3, method:'微信', ref_no:'4200002187202612260011', voucher:'', paid_at:t(68)}}));
+  const rd = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? d : v; } catch (e) { return d; } };
+  const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { console.warn('存储已满', e); return false; } };
+  const pad = n => (n < 10 ? '0' + n : '' + n);
+  const stamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const day = (d = new Date()) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const fail = m => { throw new Error(m); };
 
-  list.forEach((r, i) => r.id = i + 1);
-  return list;
-}
-
-function allReports(){ return LS.get('sh_reports', []); }
-function saveReports(v){ LS.set('sh_reports', v); }
-function mine(){ const p = curPhone(); return allReports().filter(r => !r.phone || r.phone === p); }
-
-function brief(o){
-  const total = o.items.reduce((s, it) => s + it.qty, 0);
-  return {
-    id:o.id, code:o.code, status:o.status, status_label:LABEL[o.status] || o.status,
-    express_com:o.express_com, express_com_name:EXPRESS[o.express_com] || '', express_no:o.express_no,
-    total_qty:total, created_at:o.created_at, settle_amount:o.settle ? o.settle.amount : 0
-  };
-}
-
-async function mockApi(path, opt = {}){
-  await sleep(120);
-  const method = (opt.method || 'GET').toUpperCase();
-  const [p, qs] = path.split('?');
-  const q = new URLSearchParams(qs || '');
-  let body = {};
-  if (opt.form) { opt.form.forEach((v, k) => body[k] = v); }
-  else if (opt.body) { try { body = JSON.parse(opt.body); } catch(e) { body = {}; } }
-
-  /* --- 公共 --- */
-  if (p === '/api/meta') return {express_com: EXPRESS, status_label: LABEL, flow:['submitted','accepted','in_transit','arrived','received','priced','paid']};
-
-  /* --- 账号 --- */
-  if (p === '/api/c/register') {
-    const users = LS.get('sh_users', []);
-    if (users.some(u => u.phone === body.phone)) err('这个手机号已经注册过了');
-    users.push({phone: body.phone, password: body.password, name: body.name || ('客户' + body.phone.slice(-4))});
-    LS.set('sh_users', users);
-    LS.set('sh_cur', body.phone);
-    if (!LS.get('sh_reports', null)) saveReports(seedReports(body.phone));
-    return {ok:true};
+  function skus() {
+    let list = rd(K_SKUS, null);
+    if (!list) { list = DEFAULT_SKUS.slice(); wr(K_SKUS, list); }
+    return list;
   }
-  if (p === '/api/c/login') {
-    const users = LS.get('sh_users', []);
-    let u = users.find(x => x.phone === body.phone);
-    if (!u && body.phone === '13800000001' && body.password === '123456') {
-      u = {phone:'13800000001', password:'123456', name:'王姐'};
-      users.push(u); LS.set('sh_users', users);
-      if (!LS.get('sh_reports', null)) saveReports(seedReports(body.phone));
-    }
-    if (!u) err('账号不存在');
-    if (u.password !== body.password) err('密码不正确');
-    LS.set('sh_cur', body.phone);
-    return {ok:true};
+
+  function users() { return rd(K_USERS, []); }
+  function saveUsers(v) { wr(K_USERS, v); }
+  function reports() { return rd(K_REPORTS, []); }
+  function saveReports(v) { wr(K_REPORTS, v); }
+  function logs() { return rd(K_LOGS, []); }
+  function addLog(actor, action, target, detail) {
+    const l = logs(); l.unshift({ created_at: stamp(), actor, action, target: target || '', detail: detail || '' });
+    wr(K_LOGS, l.slice(0, 300));
   }
-  if (p === '/api/c/logout') { LS.set('sh_cur', ''); return {ok:true}; }
 
-  /* --- 需要登录 --- */
-  const phone = curPhone();
-  const users = LS.get('sh_users', []);
-  const me = users.find(u => u.phone === phone);
-  if (!me) err('请先登录');
-
-  if (p === '/api/c/me') {
-    const list = mine();
-    const pending = list.filter(r => r.settle && r.status !== 'paid').reduce((s, r) => s + r.settle.amount, 0);
-    const paid = list.filter(r => r.payment).reduce((s, r) => s + r.payment.amount, 0);
-    const shipping = list.filter(r => ['submitted','accepted','in_transit'].includes(r.status)).length;
-    return {id: 1, phone: me.phone, name: me.name, payee: me.payee || null,
-            stat:{pending, paid, shipping}};
+  function payeeText(phone) {
+    const u = users().find(x => x.phone === phone);
+    if (!u || !u.payee) return '';
+    const p = u.payee;
+    const kind = p.kind === 'bank' ? '银行卡' : (p.kind === 'wechat' ? '微信' : '支付宝');
+    return `${kind} ${p.account_name || ''} ${p.account_no || ''}`.trim();
   }
-  if (p === '/api/c/payee') { me.payee = {kind: body.kind, account_name: body.account_name, account_no: body.account_no, bank_name: body.bank_name}; LS.set('sh_users', users); return {ok:true}; }
-  if (p === '/api/c/skus') return {items: SKUS.filter(s => s.status === 'on')};
 
-  if (p === '/api/c/reports' && method === 'POST') {
-    const all = allReports();
-    if (all.some(r => r.express_no === body.express_no)) err('这个快递单号已经报过了');
-    const items = (body.items || []).map((it, i) => {
-      const s = SKUS.find(x => x.id === Number(it.sku_id)) || {};
-      return {id: i + 1, sku_id: s.id, sku_name: s.name, spec: s.spec, qty: it.qty,
-              expect_price: it.expect_price ? Math.round(it.expect_price * 100) : s.ref_price};
+  function reportView(r) {
+    return Object.assign({}, r, {
+      payee_info: payeeText(r.phone),
+      status_label: LABEL[r.status] || r.status,
+      express_com_name: EXPRESS[r.express_com] || '',
+      total_qty: r.items.reduce((s, i) => s + i.qty, 0),
+      expect_amount: r.items.reduce((s, i) => s + i.qty * i.expect_price, 0),
+      amount: r.settle ? r.settle.amount : 0,
+      settle_amount: r.settle ? r.settle.amount : 0
     });
-    const d = new Date();
-    const code = 'SH' + stamp(d).slice(2,10).replace(/-/g,'') + pad(all.length + 1).padStart(4, '0').slice(-4);
-    const rec = {id: all.length + 1, code, phone, status:'submitted', express_com: body.express_com,
-      express_no: body.express_no, note: body.note || '', created_at: stamp(d),
-      accepted_at:null, arrived_at:null, received_at:null, priced_at:null, paid_at:null,
-      items, receipt:null, settle:null, payment:null, disputes:[]};
-    all.push(rec); saveReports(all);
-    return {ok:true, code};
   }
-  if (p === '/api/c/reports') {
-    let list = mine();
-    const st = q.get('status');
-    if (st === 'doing') list = list.filter(r => !['paid','rejected','cancelled'].includes(r.status));
-    if (st === 'done') list = list.filter(r => ['paid','rejected','cancelled'].includes(r.status));
-    return {items: list.map(brief).sort((a, b) => b.id - a.id)};
-  }
-  const m = p.match(/^\/api\/c\/reports\/(\d+)(?:\/(cancel|dispute))?$/);
-  if (m) {
-    const id = Number(m[1]);
-    const all = allReports();
-    const r = all.find(x => x.id === id);
-    if (!r) err('报单不存在');
-    if (m[2] === 'cancel') {
-      if (!['submitted','accepted'].includes(r.status)) err('当前状态不能取消');
-      r.status = 'cancelled'; saveReports(all); return {ok:true};
-    }
-    if (m[2] === 'dispute') {
-      r.disputes = r.disputes || [];
-      r.disputes.unshift({reason: body.reason || '有异议'});
-      r.status = 'disputed'; saveReports(all); return {ok:true};
-    }
-    return Object.assign({}, r, {status_label: LABEL[r.status] || r.status,
-      express_com_name: EXPRESS[r.express_com] || '', disputes: r.disputes || []});
-  }
-  if (p === '/api/c/bills') {
-    const list = mine();
-    const pending = list.filter(r => r.settle && !r.payment).reduce((s, r) => s + r.settle.amount, 0);
-    const paid = list.filter(r => r.payment).reduce((s, r) => s + r.payment.amount, 0);
-    const items = list.filter(r => r.settle || r.payment).map(r => ({
-      code: r.code, status_label: LABEL[r.status] || r.status,
-      amount: r.payment ? r.payment.amount : (r.settle ? r.settle.amount : 0),
-      ref_no: r.payment ? r.payment.ref_no : ''
+
+  function seed() {
+    if (rd(K_REPORTS, null)) return;
+    const now = Date.now();
+    const t = h => stamp(new Date(now - h * 3600 * 1000));
+    const us = [
+      { phone: '13800000001', password: '123456', name: '王姐', status: 'active', credit_score: 100, created_at: t(240), payee: { kind: 'alipay', account_name: '王丽', account_no: '13800000001@alipay.com', bank_name: '' } },
+      { phone: '13900002233', password: '123456', name: '李哥', status: 'active', credit_score: 96, created_at: t(500), payee: { kind: 'bank', account_name: '李强', account_no: '6222020200112233445', bank_name: '工商银行' } }
+    ];
+    saveUsers(us);
+    const base = (o) => Object.assign({
+      id: 0, code: '', phone: '13800000001', customer_name: '王姐', customer_phone: '13800000001',
+      status: 'submitted', express_com: 'shunfeng', express_no: '', note: '', reject_reason: '',
+      created_at: t(2), accepted_at: null, arrived_at: null, received_at: null, priced_at: null, paid_at: null,
+      items: [], receipt: null, settle: null, payment: null, tracks: [], disputes: []
+    }, o);
+    const list = [];
+
+    list.push(base({
+      code: 'SH' + day() + '0001', status: 'submitted', express_com: 'shunfeng', express_no: 'SF1234567890',
+      note: '两箱，外观完好，请轻拿', created_at: t(2),
+      items: [{ id: 1, sku_id: 6, sku_name: 'instax mini 12', spec: '标准套装', qty: 2, expect_price: 42000 }]
     }));
-    return {pending, paid, items};
+
+    const it2 = [
+      { id: 1, sku_id: 1, sku_name: '爱他美卓萃', spec: '1段 800g', qty: 6, expect_price: 20500 },
+      { id: 2, sku_id: 4, sku_name: '好奇金装纸尿裤', spec: 'S码 84片', qty: 4, expect_price: 9500 }
+    ];
+    const goods2 = 19500 * 6 + 9000 * 4, ded2 = 1000, fr2 = 1500;
+    list.push(base({
+      code: 'SH' + day() + '0002', status: 'priced', express_com: 'yunda', express_no: 'YD9988776655',
+      created_at: t(26), accepted_at: t(25), arrived_at: t(21), received_at: t(20), priced_at: t(20),
+      items: it2,
+      receipt: { note: '一包压痕', photo: '', created_at: t(20), items: [
+        { report_item_id: 1, real_qty: 6, grade: '良', real_price: 19500, deduction: 0, remark: '' },
+        { report_item_id: 2, real_qty: 4, grade: '良', real_price: 9000, deduction: 1000, remark: '一包压痕' }
+      ] },
+      settle: { goods_amount: goods2, deduction: ded2, freight: fr2, amount: goods2 - ded2 + fr2, created_at: t(20) },
+      tracks: [{ state: '已签收', context: '快件已签收，签收人：前台', happen_at: t(21), created_at: t(21) }]
+    }));
+
+    const goods3 = 76000, fr3 = -1000;
+    list.push(base({
+      code: 'SH' + day() + '0003', status: 'paid', express_com: 'zhongtong', express_no: '7531246800',
+      created_at: t(72), accepted_at: t(71), arrived_at: t(70), received_at: t(69), priced_at: t(69), paid_at: t(68),
+      items: [{ id: 1, sku_id: 7, sku_name: 'instax mini EVO', spec: '标准套装', qty: 1, expect_price: 78000 }],
+      receipt: { note: '', photo: '', created_at: t(69), items: [{ report_item_id: 1, real_qty: 1, grade: '良', real_price: 76000, deduction: 0, remark: '' }] },
+      settle: { goods_amount: goods3, deduction: 0, freight: fr3, amount: goods3 + fr3, created_at: t(69) },
+      payment: { code: 'PAY' + day() + '0001', amount: goods3 + fr3, method: '微信', ref_no: '4200002187202612260011', voucher: '', paid_at: t(68) }
+    }));
+
+    list.forEach((r, i) => (r.id = i + 1));
+    saveReports(list);
+    addLog('system', '初始化演示数据', 'db', list.length + ' 张报单');
   }
-  err('接口不存在：' + p);
-}
+
+  function meta() { return { express_com: EXPRESS, status_label: LABEL, flow: ['submitted', 'accepted', 'in_transit', 'arrived', 'received', 'priced', 'paid'] }; }
+
+  /* ---------------- 客户端 ---------------- */
+  async function clientApi(path, opt = {}) {
+    seed();
+    await sleep(80);
+    const method = (opt.method || 'GET').toUpperCase();
+    const [p, qs] = path.split('?');
+    const q = new URLSearchParams(qs || '');
+    let body = {};
+    if (opt.form) opt.form.forEach((v, k) => (body[k] = v));
+    else if (opt.body) { try { body = JSON.parse(opt.body); } catch (e) {} }
+
+    if (p === '/api/meta') return meta();
+
+    if (p === '/api/c/register') {
+      const us = users();
+      if (us.some(u => u.phone === body.phone)) fail('这个手机号已经注册过了');
+      us.push({ phone: body.phone, password: body.password, name: body.name || ('客户' + String(body.phone).slice(-4)), status: 'active', credit_score: 100, created_at: stamp() });
+      saveUsers(us); wr(K_CUR, body.phone); addLog('客户' + body.phone, '注册', body.phone, '');
+      return { ok: true };
+    }
+    if (p === '/api/c/login') {
+      const us = users();
+      let u = us.find(x => x.phone === body.phone);
+      if (!u && body.phone === '13800000001' && body.password === '123456') {
+        u = { phone: '13800000001', password: '123456', name: '王姐', status: 'active', credit_score: 100, created_at: stamp() };
+        us.push(u); saveUsers(us);
+      }
+      if (!u) fail('账号不存在，请先注册');
+      if (u.password !== body.password) fail('密码不正确');
+      if (u.status === 'frozen') fail('账号已被冻结，请联系收货方');
+      wr(K_CUR, body.phone);
+      return { ok: true };
+    }
+    if (p === '/api/c/logout') { wr(K_CUR, ''); return { ok: true }; }
+
+    const phone = rd(K_CUR, '');
+    const me = users().find(u => u.phone === phone);
+    if (!me) fail('请先登录');
+
+    if (p === '/api/c/me') {
+      const list = reports().filter(r => r.phone === phone);
+      const pending = list.filter(r => r.settle && !r.payment).reduce((s, r) => s + r.settle.amount, 0);
+      const paid = list.filter(r => r.payment).reduce((s, r) => s + r.payment.amount, 0);
+      const shipping = list.filter(r => ['submitted', 'accepted', 'in_transit'].includes(r.status)).length;
+      return { id: 1, phone: me.phone, name: me.name, payee: me.payee || null, stat: { pending, paid, shipping } };
+    }
+    if (p === '/api/c/payee') {
+      const us = users(); const u = us.find(x => x.phone === phone);
+      u.payee = { kind: body.kind, account_name: body.account_name, account_no: body.account_no, bank_name: body.bank_name };
+      saveUsers(us); return { ok: true };
+    }
+    if (p === '/api/c/skus') return { items: skus().filter(s => s.status === 'on').sort((a, b) => a.sort - b.sort) };
+
+    if (p === '/api/c/reports' && method === 'POST') {
+      const all = reports();
+      if (all.some(r => r.express_no === body.express_no)) fail('这个快递单号已经报过了');
+      const items = (body.items || []).map((it, i) => {
+        const s = skus().find(x => x.id === Number(it.sku_id)) || {};
+        return { id: i + 1, sku_id: s.id, sku_name: s.name, spec: s.spec, qty: it.qty, expect_price: it.expect_price ? Math.round(it.expect_price * 100) : s.ref_price };
+      });
+      const seq = all.filter(r => r.code.indexOf('SH' + day()) === 0).length + 1;
+      const code = 'SH' + day() + String(seq).padStart(4, '0');
+      const rec = {
+        id: (all.reduce((m, r) => Math.max(m, r.id), 0) + 1), code, phone,
+        customer_name: me.name, customer_phone: me.phone,
+        status: 'submitted', express_com: body.express_com, express_no: body.express_no, note: body.note || '',
+        reject_reason: '', created_at: stamp(), accepted_at: null, arrived_at: null, received_at: null, priced_at: null, paid_at: null,
+        items, receipt: null, settle: null, payment: null, tracks: [], disputes: []
+      };
+      all.push(rec); saveReports(all);
+      addLog(me.name, '提交报单', code, EXPRESS[body.express_com] + ' ' + body.express_no);
+      return { ok: true, code };
+    }
+    if (p === '/api/c/reports') {
+      let list = reports().filter(r => r.phone === phone);
+      const st = q.get('status');
+      if (st === 'doing') list = list.filter(r => !['paid', 'rejected', 'cancelled'].includes(r.status));
+      if (st === 'done') list = list.filter(r => ['paid', 'rejected', 'cancelled'].includes(r.status));
+      return { items: list.map(reportView).sort((a, b) => b.id - a.id) };
+    }
+    const m = p.match(/^\/api\/c\/reports\/(\d+)(?:\/(cancel|dispute))?$/);
+    if (m) {
+      const id = Number(m[1]); const all = reports(); const r = all.find(x => x.id === id);
+      if (!r) fail('报单不存在');
+      if (m[2] === 'cancel') {
+        if (!['submitted', 'accepted'].includes(r.status)) fail('当前状态不能取消');
+        r.status = 'cancelled'; saveReports(all); addLog(me.name, '取消报单', r.code, '');
+        return { ok: true };
+      }
+      if (m[2] === 'dispute') {
+        r.disputes.unshift({ reason: body.reason || '有异议', created_at: stamp() });
+        r.status = 'disputed'; saveReports(all); addLog(me.name, '提交争议', r.code, body.reason || '');
+        return { ok: true };
+      }
+      return reportView(r);
+    }
+    if (p === '/api/c/bills') {
+      const list = reports().filter(r => r.phone === phone);
+      const pending = list.filter(r => r.settle && !r.payment).reduce((s, r) => s + r.settle.amount, 0);
+      const paid = list.filter(r => r.payment).reduce((s, r) => s + r.payment.amount, 0);
+      const items = list.filter(r => r.settle || r.payment).map(r => ({
+        code: r.code, status_label: LABEL[r.status] || r.status,
+        amount: r.payment ? r.payment.amount : r.settle.amount,
+        ref_no: r.payment ? r.payment.ref_no : ''
+      }));
+      return { pending, paid, items };
+    }
+    fail('接口不存在：' + p);
+  }
+
+  /* ---------------- 管理端 ---------------- */
+  async function adminApi(path, opt = {}) {
+    seed();
+    await sleep(80);
+    const method = (opt.method || 'GET').toUpperCase();
+    const [p, qs] = path.split('?');
+    const q = new URLSearchParams(qs || '');
+    let body = {};
+    if (opt.form) opt.form.forEach((v, k) => (body[k] = v));
+    else if (opt.body) { try { body = JSON.parse(opt.body); } catch (e) {} }
+
+    if (p === '/api/meta') return meta();
+    if (p === '/api/a/login') {
+      const u = (body.username || '').trim();
+      if (u !== 'admin' || (body.password || '') !== 'admin888') fail('账号或密码不正确（演示版：admin / admin888）');
+      wr(K_ADMIN, '1'); addLog('admin', '登录管理端', '', '');
+      return { ok: true, name: '老板', role: 'admin', token: 'local' };
+    }
+    if (p === '/api/a/logout') { wr(K_ADMIN, ''); return { ok: true }; }
+    if (rd(K_ADMIN, '') !== '1') fail('请先登录');
+
+    if (p === '/api/a/summary') {
+      const all = reports();
+      const cnt = k => all.filter(r => r.status === k).length;
+      const pending = all.filter(r => r.status === 'priced').reduce((s, r) => s + (r.settle ? r.settle.amount : 0), 0);
+      const paidTotal = all.filter(r => r.payment).reduce((s, r) => s + r.payment.amount, 0);
+      const today = stamp().slice(0, 10);
+      const paidToday = all.filter(r => r.payment && r.payment.paid_at.slice(0, 10) === today).reduce((s, r) => s + r.payment.amount, 0);
+      return {
+        count: { submitted: cnt('submitted'), arrived: cnt('arrived'), received: cnt('received'), priced: cnt('priced'), paid: cnt('paid') },
+        pending_amount: pending, paid_today: paidToday, paid_total: paidTotal,
+        today_reports: all.filter(r => r.created_at.slice(0, 10) === today).length,
+        customers: users().length,
+        todo_accept: cnt('submitted'),
+        todo_receive: cnt('arrived'),
+        todo_price: cnt('received'), todo_pay: cnt('priced')
+      };
+    }
+
+    if (p === '/api/a/reports' && method === 'GET') {
+      let list = reports().slice();
+      const st = q.get('status') || 'all';
+      if (st === 'todo_accept') list = list.filter(r => r.status === 'submitted');
+      else if (st === 'todo_receive') list = list.filter(r => ['arrived', 'accepted', 'in_transit'].includes(r.status));
+      else if (st === 'todo_price') list = list.filter(r => r.status === 'received');
+      else if (st === 'todo_pay') list = list.filter(r => r.status === 'priced');
+      else if (st !== 'all') list = list.filter(r => r.status === st);
+      const kw = (q.get('kw') || '').trim();
+      if (kw) list = list.filter(r => (r.code + r.express_no + r.customer_name + r.customer_phone).indexOf(kw) >= 0);
+      const size = Number(q.get('size') || 20), page = Number(q.get('page') || 1);
+      list.sort((a, b) => b.id - a.id);
+      const items = list.slice((page - 1) * size, page * size).map(r => {
+        const v = reportView(r);
+        return {
+          id: v.id, code: v.code, customer_name: v.customer_name, customer_phone: v.customer_phone,
+          express_com: v.express_com, express_com_name: v.express_com_name, express_no: v.express_no,
+          status: v.status, status_label: v.status_label, total_qty: v.total_qty,
+          expect_amount: v.expect_amount, amount: v.settle ? v.settle.amount : 0,
+          item_count: v.items.length, created_at: v.created_at, arrived_at: v.arrived_at
+        };
+      });
+      return { items, total: list.length, page, size };
+    }
+
+    const dm = p.match(/^\/api\/a\/reports\/(\d+)(?:\/(accept|reject|receive|price|pay|track))?$/);
+    if (dm) {
+      const id = Number(dm[1]); const all = reports(); const r = all.find(x => x.id === id);
+      if (!r) fail('报单不存在');
+      const act = dm[2];
+      if (!act) return reportView(r);
+
+      if (act === 'accept') {
+        if (r.status !== 'submitted') fail('当前状态不能受理');
+        r.status = 'accepted'; r.accepted_at = stamp();
+        saveReports(all); addLog('admin', '受理报单', r.code, ''); return { ok: true };
+      }
+      if (act === 'reject') {
+        if (!['submitted', 'accepted', 'in_transit', 'arrived'].includes(r.status)) fail('当前状态不能拒收');
+        r.status = 'rejected'; r.reject_reason = body.reason || '';
+        saveReports(all); addLog('admin', '拒收', r.code, body.reason || ''); return { ok: true };
+      }
+      if (act === 'receive') {
+        if (!['accepted', 'in_transit', 'arrived', 'received'].includes(r.status)) fail('当前状态不能收货');
+        const items = (body.items || []).map(x => ({
+          report_item_id: Number(x.report_item_id), real_qty: Number(x.real_qty) || 0,
+          grade: x.grade || '良', real_price: Math.round((Number(x.real_price) || 0) * 100),
+          deduction: Math.round((Number(x.deduction) || 0) * 100), remark: x.remark || ''
+        }));
+        r.receipt = { note: body.note || '', photo: body.photo || '', created_at: stamp(), items };
+        r.status = 'received'; r.received_at = stamp();
+        saveReports(all); addLog('admin', '收货登记', r.code, items.length + ' 项'); return { ok: true };
+      }
+      if (act === 'price') {
+        if (!['received', 'priced'].includes(r.status)) fail('请先做收货登记');
+        if (!r.receipt) fail('请先做收货登记');
+        const goods = r.receipt.items.reduce((s, i) => s + i.real_price * i.real_qty, 0);
+        const ded = r.receipt.items.reduce((s, i) => s + i.deduction, 0);
+        const fr = Math.round((Number(body.freight) || 0) * 100);
+        const amount = goods - ded + fr;
+        if (amount < 0) fail('应打款金额为负，请检查扣款与运费');
+        r.settle = { goods_amount: goods, deduction: ded, freight: fr, amount, created_at: stamp() };
+        r.status = 'priced'; r.priced_at = stamp();
+        saveReports(all); addLog('admin', '核价', r.code, '应打款 ' + (amount / 100).toFixed(2) + ' 元');
+        return { ok: true, amount };
+      }
+      if (act === 'pay') {
+        if (r.status !== 'priced') fail('当前状态不能打款');
+        const pc = 'PAY' + day() + String(all.filter(x => x.payment).length + 1).padStart(4, '0');
+        r.payment = { code: pc, amount: r.settle.amount, method: body.method || '微信', ref_no: body.ref_no || '', voucher: body.voucher || '', paid_at: stamp() };
+        r.status = 'paid'; r.paid_at = r.payment.paid_at;
+        saveReports(all); addLog('admin', '打款', r.code, pc + ' / ' + (r.settle.amount / 100).toFixed(2) + ' 元');
+        return { ok: true, code: pc, amount: r.settle.amount };
+      }
+      if (act === 'track') {
+        r.tracks.unshift({ state: body.state || '已签收', context: body.context || '', happen_at: stamp(), created_at: stamp() });
+        if ((body.state || '').indexOf('签收') >= 0 && ['submitted', 'accepted', 'in_transit'].includes(r.status)) {
+          r.status = 'arrived'; r.arrived_at = stamp();
+        }
+        saveReports(all); addLog('admin', '物流更新', r.code, body.state || ''); return { ok: true };
+      }
+    }
+
+    if (p === '/api/a/customers') {
+      const kw = (q.get('kw') || '').trim();
+      const all = reports();
+      let list = users();
+      if (kw) list = list.filter(u => (u.name + u.phone).indexOf(kw) >= 0);
+      return { items: list.map(u => ({
+        id: u.phone, name: u.name, phone: u.phone,
+        report_cnt: all.filter(r => r.phone === u.phone).length,
+        paid_sum: all.filter(r => r.phone === u.phone && r.payment).reduce((s, r) => s + r.payment.amount, 0),
+        credit_score: u.credit_score || 100, status: u.status || 'active', created_at: u.created_at || stamp()
+      })) };
+    }
+    const fm = p.match(/^\/api\/a\/customers\/(\d+)\/freeze$/);
+    if (fm) {
+      const us = users(); const u = us.find(x => x.phone === fm[1]);
+      if (!u) fail('客户不存在');
+      u.status = (body.frozen === 'true' || body.frozen === true) ? 'frozen' : 'active';
+      saveUsers(us); addLog('admin', u.status === 'frozen' ? '冻结客户' : '解冻客户', u.phone, '');
+      return { ok: true };
+    }
+
+    if (p === '/api/a/skus' && method === 'GET') return { items: skus().sort((a, b) => a.sort - b.sort) };
+    if (p === '/api/a/skus' && method === 'POST') {
+      const list = skus(); const s = list.find(x => x.id === Number(body.id));
+      if (!s) fail('商品不存在');
+      s.ref_price = Math.round((Number(body.ref_price) || 0) * 100);
+      wr(K_SKUS, list); addLog('admin', '修改报价', s.name + ' ' + s.spec, (s.ref_price / 100).toFixed(2) + ' 元');
+      return { ok: true };
+    }
+    if (p === '/api/a/logs') return { items: logs().slice(0, Number(q.get('limit') || 100)) };
+    if (p === '/api/a/upload') return { ok: true, url: '' };
+    fail('接口不存在：' + p);
+  }
+
+  function exportCsv() {
+    const rows = [['报单号', '客户', '手机号', '快递公司', '快递单号', '状态', '件数', '期望金额(元)', '货款(元)', '扣款(元)', '运费(元)', '应打款(元)', '打款时间', '创建时间']];
+    reports().slice().sort((a, b) => b.id - a.id).forEach(r => {
+      const v = reportView(r);
+      rows.push([v.code, v.customer_name, v.customer_phone, v.express_com_name, v.express_no, v.status_label, v.total_qty,
+        (v.expect_amount / 100).toFixed(2),
+        r.settle ? (r.settle.goods_amount / 100).toFixed(2) : '0.00',
+        r.settle ? (r.settle.deduction / 100).toFixed(2) : '0.00',
+        r.settle ? (r.settle.freight / 100).toFixed(2) : '0.00',
+        r.settle ? (r.settle.amount / 100).toFixed(2) : '0.00',
+        r.payment ? r.payment.paid_at : '', v.created_at]);
+    });
+    const csv = '\ufeff' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '报单导出_' + day() + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  window.MiniDB = { clientApi, adminApi, exportCsv, reports, meta, reset() { [K_USERS, K_REPORTS, K_SKUS, K_LOGS, K_CUR, K_ADMIN].forEach(k => localStorage.removeItem(k)); } };
+})();
 
 
 /* ================= 登录 ================= */
@@ -797,11 +1026,8 @@ $('#logout').onclick = async () => { await api('/api/c/logout', {method: 'POST'}
 
 /* ================= 启动 ================= */
 (async () => {
-  try {
-    const r = await fetch('/healthz', {cache: 'no-store'});
-    if (r.ok) MODE = 'live';
-  } catch (e) {}
-  if (MODE === 'local') setTimeout(() => toast('演示模式：数据只存在这台设备'), 600);
+  try { const r = await fetch('/healthz', {cache: 'no-store'}); if (r.ok) MODE = 'live'; } catch (e) {}
+  if (MODE === 'local') setTimeout(() => toast('演示模式：数据存在本机，管理端 admin.html 能看到你提交的报单'), 800);
   boot();
 })();
 </script>

@@ -1,0 +1,1020 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>收货报单 · 管理端</title>
+<style>
+  :root{
+    --bg:#f5f7fb; --card:#fff; --text:#0f172a; --sub:#64748b; --line:#e6eaf2;
+    --primary:#2563eb; --ok:#0d9488; --warn:#d97706; --danger:#dc2626; --nav:#0f172a;
+  }
+  *{box-sizing:border-box}
+  html{background:#0f172a}
+  html,body{margin:0;min-height:100%}
+  body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:var(--bg);color:var(--text);font-size:14px}
+  button{font-family:inherit}
+  .hide{display:none!important}
+  input,select,textarea{font-family:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--line);
+    border-radius:8px;background:#fff;outline:none;color:var(--text)}
+  input:focus,select:focus,textarea:focus{border-color:var(--primary)}
+  .btn{padding:9px 16px;border:0;border-radius:8px;background:var(--primary);color:#fff;font-size:14px;
+    font-weight:600;cursor:pointer}
+  .btn:active{opacity:.9}
+  .btn.line{background:#fff;color:var(--text);border:1px solid var(--line)}
+  .btn.ok{background:var(--ok)}
+  .btn.warn{background:var(--warn)}
+  .btn.sm{padding:5px 10px;font-size:12.5px;border-radius:6px}
+  .btn:disabled{background:#e2e8f0;color:#94a3b8;cursor:not-allowed}
+
+  /* 登录 */
+  .login{height:100vh;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(150deg,#0f172a,#1e293b 55%,#1d4ed8 140%)}
+  .login .box{width:360px;background:#fff;border-radius:16px;padding:28px 26px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+  .login h1{margin:0 0 4px;font-size:21px}
+  .login p{margin:0 0 22px;color:var(--sub);font-size:13px}
+  .login .f{margin-bottom:13px}
+  .login label{display:block;font-size:12.5px;color:var(--sub);margin-bottom:5px}
+  .login input{width:100%}
+
+  /* 布局 */
+  .app{display:flex;min-height:100vh;background:var(--bg)}
+  .side{width:190px;background:var(--nav);color:#cbd5e1;flex:0 0 190px;display:flex;flex-direction:column}
+  .side .logo{padding:18px 18px 14px;color:#fff;font-weight:700;font-size:16px;letter-spacing:.5px}
+  .side .logo span{display:block;font-size:11px;color:#64748b;font-weight:400;margin-top:3px;letter-spacing:0}
+  .side a{padding:11px 18px;font-size:14px;color:#94a3b8;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+  .side a.on{background:rgba(37,99,235,.18);color:#fff;border-left:3px solid var(--primary);padding-left:15px}
+  .side a b{background:#ef4444;color:#fff;font-size:11px;border-radius:999px;padding:1px 7px;font-weight:600}
+  .side .foot{margin-top:auto;padding:14px 18px;font-size:12px;color:#475569;border-top:1px solid #1e293b}
+  .side .foot span{display:block;color:#94a3b8;margin-top:2px}
+
+  .main{flex:1;min-width:0;padding:18px 22px 40px}
+  .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+  .head h2{margin:0;font-size:19px}
+  .head .sub{font-size:12.5px;color:var(--sub);margin-top:3px}
+
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+  .kpi{background:#fff;border-radius:12px;padding:14px 16px;border:1px solid var(--line)}
+  .kpi span{font-size:12.5px;color:var(--sub)}
+  .kpi b{display:block;font-size:23px;margin-top:6px;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+  .kpi.warn b{color:var(--warn)} .kpi.ok b{color:var(--ok)} .kpi.p b{color:var(--primary)}
+
+  .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+  .segs{display:flex;background:#eaeef6;border-radius:9px;padding:3px}
+  .segs button{border:0;background:none;padding:7px 14px;border-radius:7px;font-size:13px;color:var(--sub);cursor:pointer}
+  .segs button.on{background:#fff;color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(15,23,42,.08)}
+  .toolbar input[type=search]{width:230px}
+
+  table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:12px;overflow:hidden;
+    border:1px solid var(--line)}
+  th,td{padding:11px 12px;text-align:left;font-size:13.5px;border-bottom:1px solid var(--line);vertical-align:middle}
+  th{background:#f8fafc;color:var(--sub);font-weight:600;font-size:12.5px;white-space:nowrap}
+  tbody tr{cursor:pointer}
+  tbody tr:hover{background:#f8fbff}
+  tbody tr:last-child td{border-bottom:0}
+  .mono{font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
+  .tag{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:999px;background:#eef2ff;color:var(--primary);white-space:nowrap}
+  .tag.ok{background:#ecfdf5;color:var(--ok)} .tag.warn{background:#fffbeb;color:var(--warn)}
+  .tag.bad{background:#fef2f2;color:var(--danger)} .tag.gray{background:#f1f5f9;color:#64748b}
+  .muted{color:var(--sub)}
+  .empty{text-align:center;color:#94a3b8;padding:48px 0;font-size:13px}
+
+  /* 抽屉 */
+  .mask{position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:40;display:none}
+  .mask.on{display:block}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:680px;max-width:96vw;background:#f5f7fb;z-index:41;
+    transform:translateX(102%);transition:.22s;display:flex;flex-direction:column}
+  .drawer.on{transform:none;box-shadow:-12px 0 40px rgba(15,23,42,.18)}
+  .drawer .dh{background:#fff;padding:15px 20px;border-bottom:1px solid var(--line);display:flex;
+    justify-content:space-between;align-items:center}
+  .drawer .dh b{font-size:16px}
+  .drawer .db{overflow-y:auto;padding:16px 20px 28px;flex:1}
+  .panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+  .panel h4{margin:0 0 10px;font-size:13.5px;color:var(--sub);font-weight:600;letter-spacing:.3px}
+  .kv{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
+  .kv:last-child{border-bottom:0}
+  .kv span:first-child{color:var(--sub)}
+  .foot a.toC{display:block;margin-top:8px;color:#8aa0c0;text-decoration:none;font-size:12px}
+  .kv b{font-variant-numeric:tabular-nums;min-width:0;max-width:64%;text-align:right;overflow-wrap:anywhere}
+  .rform{display:grid;grid-template-columns:1.4fr .7fr .6fr .8fr .8fr;gap:8px;align-items:end;margin-bottom:10px}
+  .rform label{display:block;font-size:11.5px;color:var(--sub);margin-bottom:4px}
+  .rform input,.rform select{width:100%}
+  .total{display:flex;justify-content:space-between;align-items:center;background:#f8fafc;border-radius:10px;
+    padding:12px 14px;margin-top:12px;font-size:14px}
+  .total b{font-size:20px;color:var(--primary);font-variant-numeric:tabular-nums}
+  .foot-btns{display:flex;gap:10px;margin-top:14px}
+  .warnbox{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.5;margin-bottom:12px}
+  .okbox{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.5;margin-bottom:12px}
+  .thumb{width:100%;max-width:240px;border-radius:10px;border:1px solid var(--line);margin-top:8px}
+  .toast{position:fixed;left:50%;top:22px;transform:translateX(-50%);background:rgba(15,23,42,.92);color:#fff;
+    padding:10px 20px;border-radius:10px;font-size:13.5px;z-index:99;opacity:0;transition:.2s;pointer-events:none}
+  .toast.on{opacity:1}
+  .pager{display:flex;justify-content:flex-end;gap:8px;align-items:center;margin-top:12px;font-size:13px;color:var(--sub)}
+</style>
+</head>
+<body>
+
+<!-- ============ 登录 ============ -->
+<div class="login" id="loginView">
+  <div class="box">
+    <h1>收货报单 · 管理端</h1>
+    <p>报单受理 · 收货质检 · 核价打款</p>
+    <div class="f"><label>账号</label><input id="lUser" value="admin"></div>
+    <div class="f"><label>密码</label><input id="lPwd" type="password" placeholder="初始密码 admin888"></div>
+    <button class="btn" id="lBtn" style="width:100%;margin-top:6px">登录</button>
+  </div>
+</div>
+
+<!-- ============ 主体 ============ -->
+<div class="app hide" id="appView">
+  <aside class="side">
+    <div class="logo">收货报单<span>管理后台</span></div>
+    <a data-v="work" class="on">工作台 <b id="badgeTodo">0</b></a>
+    <a data-v="orders">全部报单</a>
+    <a data-v="customers">供货客户</a>
+    <a data-v="skus">商品与报价</a>
+    <a data-v="logs">操作日志</a>
+    <div class="foot">当前登录<span id="whoAmI">—</span>
+      <a href="index.html" class="toC">报单端（客户）→</a></div>
+  </aside>
+
+  <main class="main">
+    <div class="head">
+      <div>
+        <h2 id="pageTitle">工作台</h2>
+        <div class="sub" id="pageSub"></div>
+      </div>
+      <div style="display:flex;gap:10px">
+        <button class="btn line sm" id="exportBtn">导出 CSV</button>
+        <button class="btn line sm" id="refreshBtn">刷新</button>
+        <button class="btn line sm" id="logoutBtn">退出</button>
+      </div>
+    </div>
+
+    <div class="cards" id="kpis"></div>
+
+    <div class="toolbar" id="toolbar">
+      <div class="segs" id="segs">
+        <button data-s="todo_accept">待受理</button>
+        <button data-s="todo_receive">待收货</button>
+        <button data-s="todo_price">待核价</button>
+        <button data-s="todo_pay">待打款</button>
+        <button data-s="all" class="on">全部</button>
+      </div>
+      <input type="search" id="kw" placeholder="搜单号 / 快递单 / 客户 / 手机">
+      <span class="muted" id="cntTip"></span>
+    </div>
+
+    <div id="tableWrap"></div>
+    <div class="pager" id="pager"></div>
+  </main>
+</div>
+
+<div class="mask" id="mask"></div>
+<div class="drawer" id="drawer">
+  <div class="dh"><b id="dTitle">报单详情</b><button class="btn line sm" id="dClose">关闭</button></div>
+  <div class="db" id="dBody"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+let MODE = 'local';
+const api = async (p, o = {}) => (MODE === 'local' ? MiniDB.adminApi(p, o) : realApi(p, o));
+const apiForm = async (p, fd) => {
+  if (MODE === 'local') return MiniDB.adminApi(p, {method: 'POST', form: fd});
+  const r = await fetch(p, {method: 'POST', body: fd, credentials: 'same-origin'});
+  if (!r.ok) { let t = {}; try { t = await r.json(); } catch (e) {} throw new Error(t.detail || '失败'); }
+  return {};
+};
+const realApi = async (p, o = {}) => {
+  const res = await fetch(p, {headers: {'Content-Type': 'application/json'}, credentials: 'same-origin', ...o});
+  let d = {}; try { d = await res.json(); } catch (e) {}
+  if (!res.ok) throw new Error(d.detail || '请求失败');
+  return d;
+};
+const money = f => '¥' + ((f || 0) / 100).toFixed(2);
+const money2 = f => ((f || 0) / 100).toFixed(2);
+let tt; const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2000); };
+const tagCls = s => s === 'paid' ? 'ok' : (s === 'priced' ? 'warn' : (['rejected','cancelled','disputed'].includes(s) ? 'bad' : (s === 'submitted' ? 'gray' : '')));
+const FLOW = ['submitted','accepted','in_transit','arrived','received','priced','paid'];
+
+const S = { view: 'work', status: 'all', kw: '', page: 1, size: 20, total: 0, list: [], cur: null, skus: [], meta: {} };
+
+/* ================= MiniDB：报单端与管理端共用的本地库（localStorage） =================
+   用途：没有服务器时，两个页面在同一个浏览器/同一域名下共享同一份数据，
+        客户在报单端提交，管理端登录就能看到、收货核价打款，客户刷新即见「已打款」。 */
+(function () {
+  const K_USERS = 'sh_users';
+  const K_REPORTS = 'sh_reports';
+  const K_SKUS = 'sh_skus';
+  const K_LOGS = 'sh_logs';
+  const K_CUR = 'sh_cur';      // 当前客户手机号
+  const K_ADMIN = 'sh_admin';  // 当前管理端登录标记
+
+  const EXPRESS = { shunfeng: '顺丰速运', yuantong: '圆通速递', zhongtong: '中通快递', yunda: '韵达快递', shentong: '申通快递', jd: '京东物流', jtexpress: '极兔速递', ems: 'EMS', youzhengguonei: '邮政快递包裹' };
+  const LABEL = { submitted: '待受理', accepted: '已受理', in_transit: '在途', arrived: '已签收待收货', received: '已收货', priced: '已核价', paid: '已打款', rejected: '已拒收', cancelled: '已取消', disputed: '争议中' };
+  const DEFAULT_SKUS = [
+    { id: 1, cat: '母婴', brand: '爱他美', name: '爱他美卓萃', spec: '1段 800g', unit: '罐', ref_price: 20500, sort: 1, status: 'on' },
+    { id: 2, cat: '母婴', brand: '爱他美', name: '爱他美卓萃', spec: '2段 800g', unit: '罐', ref_price: 19500, sort: 2, status: 'on' },
+    { id: 3, cat: '母婴', brand: '爱他美', name: '爱他美卓萃', spec: '3段 800g', unit: '罐', ref_price: 18500, sort: 3, status: 'on' },
+    { id: 4, cat: '母婴', brand: '好奇', name: '好奇金装纸尿裤', spec: 'S码 84片', unit: '包', ref_price: 9500, sort: 4, status: 'on' },
+    { id: 5, cat: '母婴', brand: '好奇', name: '好奇金装纸尿裤', spec: 'M码 76片', unit: '包', ref_price: 9500, sort: 5, status: 'on' },
+    { id: 6, cat: '拍立得', brand: '富士', name: 'instax mini 12', spec: '标准套装', unit: '台', ref_price: 42000, sort: 6, status: 'on' },
+    { id: 7, cat: '拍立得', brand: '富士', name: 'instax mini EVO', spec: '标准套装', unit: '台', ref_price: 78000, sort: 7, status: 'on' },
+    { id: 8, cat: '拍立得', brand: '富士', name: 'instax LiPlay', spec: '标准套装', unit: '台', ref_price: 62000, sort: 8, status: 'on' },
+    { id: 9, cat: '拍立得', brand: '富士', name: 'instax 相纸 mini', spec: '白框 10张', unit: '盒', ref_price: 4200, sort: 9, status: 'on' },
+    { id: 10, cat: '拍立得', brand: '富士', name: 'instax 相纸 mini', spec: '彩虹 10张', unit: '盒', ref_price: 4600, sort: 10, status: 'on' }
+  ];
+
+  const rd = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? d : v; } catch (e) { return d; } };
+  const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { console.warn('存储已满', e); return false; } };
+  const pad = n => (n < 10 ? '0' + n : '' + n);
+  const stamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const day = (d = new Date()) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const fail = m => { throw new Error(m); };
+
+  function skus() {
+    let list = rd(K_SKUS, null);
+    if (!list) { list = DEFAULT_SKUS.slice(); wr(K_SKUS, list); }
+    return list;
+  }
+
+  function users() { return rd(K_USERS, []); }
+  function saveUsers(v) { wr(K_USERS, v); }
+  function reports() { return rd(K_REPORTS, []); }
+  function saveReports(v) { wr(K_REPORTS, v); }
+  function logs() { return rd(K_LOGS, []); }
+  function addLog(actor, action, target, detail) {
+    const l = logs(); l.unshift({ created_at: stamp(), actor, action, target: target || '', detail: detail || '' });
+    wr(K_LOGS, l.slice(0, 300));
+  }
+
+  function payeeText(phone) {
+    const u = users().find(x => x.phone === phone);
+    if (!u || !u.payee) return '';
+    const p = u.payee;
+    const kind = p.kind === 'bank' ? '银行卡' : (p.kind === 'wechat' ? '微信' : '支付宝');
+    return `${kind} ${p.account_name || ''} ${p.account_no || ''}`.trim();
+  }
+
+  function reportView(r) {
+    return Object.assign({}, r, {
+      payee_info: payeeText(r.phone),
+      status_label: LABEL[r.status] || r.status,
+      express_com_name: EXPRESS[r.express_com] || '',
+      total_qty: r.items.reduce((s, i) => s + i.qty, 0),
+      expect_amount: r.items.reduce((s, i) => s + i.qty * i.expect_price, 0),
+      amount: r.settle ? r.settle.amount : 0,
+      settle_amount: r.settle ? r.settle.amount : 0
+    });
+  }
+
+  function seed() {
+    if (rd(K_REPORTS, null)) return;
+    const now = Date.now();
+    const t = h => stamp(new Date(now - h * 3600 * 1000));
+    const us = [
+      { phone: '13800000001', password: '123456', name: '王姐', status: 'active', credit_score: 100, created_at: t(240), payee: { kind: 'alipay', account_name: '王丽', account_no: '13800000001@alipay.com', bank_name: '' } },
+      { phone: '13900002233', password: '123456', name: '李哥', status: 'active', credit_score: 96, created_at: t(500), payee: { kind: 'bank', account_name: '李强', account_no: '6222020200112233445', bank_name: '工商银行' } }
+    ];
+    saveUsers(us);
+    const base = (o) => Object.assign({
+      id: 0, code: '', phone: '13800000001', customer_name: '王姐', customer_phone: '13800000001',
+      status: 'submitted', express_com: 'shunfeng', express_no: '', note: '', reject_reason: '',
+      created_at: t(2), accepted_at: null, arrived_at: null, received_at: null, priced_at: null, paid_at: null,
+      items: [], receipt: null, settle: null, payment: null, tracks: [], disputes: []
+    }, o);
+    const list = [];
+
+    list.push(base({
+      code: 'SH' + day() + '0001', status: 'submitted', express_com: 'shunfeng', express_no: 'SF1234567890',
+      note: '两箱，外观完好，请轻拿', created_at: t(2),
+      items: [{ id: 1, sku_id: 6, sku_name: 'instax mini 12', spec: '标准套装', qty: 2, expect_price: 42000 }]
+    }));
+
+    const it2 = [
+      { id: 1, sku_id: 1, sku_name: '爱他美卓萃', spec: '1段 800g', qty: 6, expect_price: 20500 },
+      { id: 2, sku_id: 4, sku_name: '好奇金装纸尿裤', spec: 'S码 84片', qty: 4, expect_price: 9500 }
+    ];
+    const goods2 = 19500 * 6 + 9000 * 4, ded2 = 1000, fr2 = 1500;
+    list.push(base({
+      code: 'SH' + day() + '0002', status: 'priced', express_com: 'yunda', express_no: 'YD9988776655',
+      created_at: t(26), accepted_at: t(25), arrived_at: t(21), received_at: t(20), priced_at: t(20),
+      items: it2,
+      receipt: { note: '一包压痕', photo: '', created_at: t(20), items: [
+        { report_item_id: 1, real_qty: 6, grade: '良', real_price: 19500, deduction: 0, remark: '' },
+        { report_item_id: 2, real_qty: 4, grade: '良', real_price: 9000, deduction: 1000, remark: '一包压痕' }
+      ] },
+      settle: { goods_amount: goods2, deduction: ded2, freight: fr2, amount: goods2 - ded2 + fr2, created_at: t(20) },
+      tracks: [{ state: '已签收', context: '快件已签收，签收人：前台', happen_at: t(21), created_at: t(21) }]
+    }));
+
+    const goods3 = 76000, fr3 = -1000;
+    list.push(base({
+      code: 'SH' + day() + '0003', status: 'paid', express_com: 'zhongtong', express_no: '7531246800',
+      created_at: t(72), accepted_at: t(71), arrived_at: t(70), received_at: t(69), priced_at: t(69), paid_at: t(68),
+      items: [{ id: 1, sku_id: 7, sku_name: 'instax mini EVO', spec: '标准套装', qty: 1, expect_price: 78000 }],
+      receipt: { note: '', photo: '', created_at: t(69), items: [{ report_item_id: 1, real_qty: 1, grade: '良', real_price: 76000, deduction: 0, remark: '' }] },
+      settle: { goods_amount: goods3, deduction: 0, freight: fr3, amount: goods3 + fr3, created_at: t(69) },
+      payment: { code: 'PAY' + day() + '0001', amount: goods3 + fr3, method: '微信', ref_no: '4200002187202612260011', voucher: '', paid_at: t(68) }
+    }));
+
+    list.forEach((r, i) => (r.id = i + 1));
+    saveReports(list);
+    addLog('system', '初始化演示数据', 'db', list.length + ' 张报单');
+  }
+
+  function meta() { return { express_com: EXPRESS, status_label: LABEL, flow: ['submitted', 'accepted', 'in_transit', 'arrived', 'received', 'priced', 'paid'] }; }
+
+  /* ---------------- 客户端 ---------------- */
+  async function clientApi(path, opt = {}) {
+    seed();
+    await sleep(80);
+    const method = (opt.method || 'GET').toUpperCase();
+    const [p, qs] = path.split('?');
+    const q = new URLSearchParams(qs || '');
+    let body = {};
+    if (opt.form) opt.form.forEach((v, k) => (body[k] = v));
+    else if (opt.body) { try { body = JSON.parse(opt.body); } catch (e) {} }
+
+    if (p === '/api/meta') return meta();
+
+    if (p === '/api/c/register') {
+      const us = users();
+      if (us.some(u => u.phone === body.phone)) fail('这个手机号已经注册过了');
+      us.push({ phone: body.phone, password: body.password, name: body.name || ('客户' + String(body.phone).slice(-4)), status: 'active', credit_score: 100, created_at: stamp() });
+      saveUsers(us); wr(K_CUR, body.phone); addLog('客户' + body.phone, '注册', body.phone, '');
+      return { ok: true };
+    }
+    if (p === '/api/c/login') {
+      const us = users();
+      let u = us.find(x => x.phone === body.phone);
+      if (!u && body.phone === '13800000001' && body.password === '123456') {
+        u = { phone: '13800000001', password: '123456', name: '王姐', status: 'active', credit_score: 100, created_at: stamp() };
+        us.push(u); saveUsers(us);
+      }
+      if (!u) fail('账号不存在，请先注册');
+      if (u.password !== body.password) fail('密码不正确');
+      if (u.status === 'frozen') fail('账号已被冻结，请联系收货方');
+      wr(K_CUR, body.phone);
+      return { ok: true };
+    }
+    if (p === '/api/c/logout') { wr(K_CUR, ''); return { ok: true }; }
+
+    const phone = rd(K_CUR, '');
+    const me = users().find(u => u.phone === phone);
+    if (!me) fail('请先登录');
+
+    if (p === '/api/c/me') {
+      const list = reports().filter(r => r.phone === phone);
+      const pending = list.filter(r => r.settle && !r.payment).reduce((s, r) => s + r.settle.amount, 0);
+      const paid = list.filter(r => r.payment).reduce((s, r) => s + r.payment.amount, 0);
+      const shipping = list.filter(r => ['submitted', 'accepted', 'in_transit'].includes(r.status)).length;
+      return { id: 1, phone: me.phone, name: me.name, payee: me.payee || null, stat: { pending, paid, shipping } };
+    }
+    if (p === '/api/c/payee') {
+      const us = users(); const u = us.find(x => x.phone === phone);
+      u.payee = { kind: body.kind, account_name: body.account_name, account_no: body.account_no, bank_name: body.bank_name };
+      saveUsers(us); return { ok: true };
+    }
+    if (p === '/api/c/skus') return { items: skus().filter(s => s.status === 'on').sort((a, b) => a.sort - b.sort) };
+
+    if (p === '/api/c/reports' && method === 'POST') {
+      const all = reports();
+      if (all.some(r => r.express_no === body.express_no)) fail('这个快递单号已经报过了');
+      const items = (body.items || []).map((it, i) => {
+        const s = skus().find(x => x.id === Number(it.sku_id)) || {};
+        return { id: i + 1, sku_id: s.id, sku_name: s.name, spec: s.spec, qty: it.qty, expect_price: it.expect_price ? Math.round(it.expect_price * 100) : s.ref_price };
+      });
+      const seq = all.filter(r => r.code.indexOf('SH' + day()) === 0).length + 1;
+      const code = 'SH' + day() + String(seq).padStart(4, '0');
+      const rec = {
+        id: (all.reduce((m, r) => Math.max(m, r.id), 0) + 1), code, phone,
+        customer_name: me.name, customer_phone: me.phone,
+        status: 'submitted', express_com: body.express_com, express_no: body.express_no, note: body.note || '',
+        reject_reason: '', created_at: stamp(), accepted_at: null, arrived_at: null, received_at: null, priced_at: null, paid_at: null,
+        items, receipt: null, settle: null, payment: null, tracks: [], disputes: []
+      };
+      all.push(rec); saveReports(all);
+      addLog(me.name, '提交报单', code, EXPRESS[body.express_com] + ' ' + body.express_no);
+      return { ok: true, code };
+    }
+    if (p === '/api/c/reports') {
+      let list = reports().filter(r => r.phone === phone);
+      const st = q.get('status');
+      if (st === 'doing') list = list.filter(r => !['paid', 'rejected', 'cancelled'].includes(r.status));
+      if (st === 'done') list = list.filter(r => ['paid', 'rejected', 'cancelled'].includes(r.status));
+      return { items: list.map(reportView).sort((a, b) => b.id - a.id) };
+    }
+    const m = p.match(/^\/api\/c\/reports\/(\d+)(?:\/(cancel|dispute))?$/);
+    if (m) {
+      const id = Number(m[1]); const all = reports(); const r = all.find(x => x.id === id);
+      if (!r) fail('报单不存在');
+      if (m[2] === 'cancel') {
+        if (!['submitted', 'accepted'].includes(r.status)) fail('当前状态不能取消');
+        r.status = 'cancelled'; saveReports(all); addLog(me.name, '取消报单', r.code, '');
+        return { ok: true };
+      }
+      if (m[2] === 'dispute') {
+        r.disputes.unshift({ reason: body.reason || '有异议', created_at: stamp() });
+        r.status = 'disputed'; saveReports(all); addLog(me.name, '提交争议', r.code, body.reason || '');
+        return { ok: true };
+      }
+      return reportView(r);
+    }
+    if (p === '/api/c/bills') {
+      const list = reports().filter(r => r.phone === phone);
+      const pending = list.filter(r => r.settle && !r.payment).reduce((s, r) => s + r.settle.amount, 0);
+      const paid = list.filter(r => r.payment).reduce((s, r) => s + r.payment.amount, 0);
+      const items = list.filter(r => r.settle || r.payment).map(r => ({
+        code: r.code, status_label: LABEL[r.status] || r.status,
+        amount: r.payment ? r.payment.amount : r.settle.amount,
+        ref_no: r.payment ? r.payment.ref_no : ''
+      }));
+      return { pending, paid, items };
+    }
+    fail('接口不存在：' + p);
+  }
+
+  /* ---------------- 管理端 ---------------- */
+  async function adminApi(path, opt = {}) {
+    seed();
+    await sleep(80);
+    const method = (opt.method || 'GET').toUpperCase();
+    const [p, qs] = path.split('?');
+    const q = new URLSearchParams(qs || '');
+    let body = {};
+    if (opt.form) opt.form.forEach((v, k) => (body[k] = v));
+    else if (opt.body) { try { body = JSON.parse(opt.body); } catch (e) {} }
+
+    if (p === '/api/meta') return meta();
+    if (p === '/api/a/login') {
+      const u = (body.username || '').trim();
+      if (u !== 'admin' || (body.password || '') !== 'admin888') fail('账号或密码不正确（演示版：admin / admin888）');
+      wr(K_ADMIN, '1'); addLog('admin', '登录管理端', '', '');
+      return { ok: true, name: '老板', role: 'admin', token: 'local' };
+    }
+    if (p === '/api/a/logout') { wr(K_ADMIN, ''); return { ok: true }; }
+    if (rd(K_ADMIN, '') !== '1') fail('请先登录');
+
+    if (p === '/api/a/summary') {
+      const all = reports();
+      const cnt = k => all.filter(r => r.status === k).length;
+      const pending = all.filter(r => r.status === 'priced').reduce((s, r) => s + (r.settle ? r.settle.amount : 0), 0);
+      const paidTotal = all.filter(r => r.payment).reduce((s, r) => s + r.payment.amount, 0);
+      const today = stamp().slice(0, 10);
+      const paidToday = all.filter(r => r.payment && r.payment.paid_at.slice(0, 10) === today).reduce((s, r) => s + r.payment.amount, 0);
+      return {
+        count: { submitted: cnt('submitted'), arrived: cnt('arrived'), received: cnt('received'), priced: cnt('priced'), paid: cnt('paid') },
+        pending_amount: pending, paid_today: paidToday, paid_total: paidTotal,
+        today_reports: all.filter(r => r.created_at.slice(0, 10) === today).length,
+        customers: users().length,
+        todo_accept: cnt('submitted'),
+        todo_receive: cnt('arrived'),
+        todo_price: cnt('received'), todo_pay: cnt('priced')
+      };
+    }
+
+    if (p === '/api/a/reports' && method === 'GET') {
+      let list = reports().slice();
+      const st = q.get('status') || 'all';
+      if (st === 'todo_accept') list = list.filter(r => r.status === 'submitted');
+      else if (st === 'todo_receive') list = list.filter(r => ['arrived', 'accepted', 'in_transit'].includes(r.status));
+      else if (st === 'todo_price') list = list.filter(r => r.status === 'received');
+      else if (st === 'todo_pay') list = list.filter(r => r.status === 'priced');
+      else if (st !== 'all') list = list.filter(r => r.status === st);
+      const kw = (q.get('kw') || '').trim();
+      if (kw) list = list.filter(r => (r.code + r.express_no + r.customer_name + r.customer_phone).indexOf(kw) >= 0);
+      const size = Number(q.get('size') || 20), page = Number(q.get('page') || 1);
+      list.sort((a, b) => b.id - a.id);
+      const items = list.slice((page - 1) * size, page * size).map(r => {
+        const v = reportView(r);
+        return {
+          id: v.id, code: v.code, customer_name: v.customer_name, customer_phone: v.customer_phone,
+          express_com: v.express_com, express_com_name: v.express_com_name, express_no: v.express_no,
+          status: v.status, status_label: v.status_label, total_qty: v.total_qty,
+          expect_amount: v.expect_amount, amount: v.settle ? v.settle.amount : 0,
+          item_count: v.items.length, created_at: v.created_at, arrived_at: v.arrived_at
+        };
+      });
+      return { items, total: list.length, page, size };
+    }
+
+    const dm = p.match(/^\/api\/a\/reports\/(\d+)(?:\/(accept|reject|receive|price|pay|track))?$/);
+    if (dm) {
+      const id = Number(dm[1]); const all = reports(); const r = all.find(x => x.id === id);
+      if (!r) fail('报单不存在');
+      const act = dm[2];
+      if (!act) return reportView(r);
+
+      if (act === 'accept') {
+        if (r.status !== 'submitted') fail('当前状态不能受理');
+        r.status = 'accepted'; r.accepted_at = stamp();
+        saveReports(all); addLog('admin', '受理报单', r.code, ''); return { ok: true };
+      }
+      if (act === 'reject') {
+        if (!['submitted', 'accepted', 'in_transit', 'arrived'].includes(r.status)) fail('当前状态不能拒收');
+        r.status = 'rejected'; r.reject_reason = body.reason || '';
+        saveReports(all); addLog('admin', '拒收', r.code, body.reason || ''); return { ok: true };
+      }
+      if (act === 'receive') {
+        if (!['accepted', 'in_transit', 'arrived', 'received'].includes(r.status)) fail('当前状态不能收货');
+        const items = (body.items || []).map(x => ({
+          report_item_id: Number(x.report_item_id), real_qty: Number(x.real_qty) || 0,
+          grade: x.grade || '良', real_price: Math.round((Number(x.real_price) || 0) * 100),
+          deduction: Math.round((Number(x.deduction) || 0) * 100), remark: x.remark || ''
+        }));
+        r.receipt = { note: body.note || '', photo: body.photo || '', created_at: stamp(), items };
+        r.status = 'received'; r.received_at = stamp();
+        saveReports(all); addLog('admin', '收货登记', r.code, items.length + ' 项'); return { ok: true };
+      }
+      if (act === 'price') {
+        if (!['received', 'priced'].includes(r.status)) fail('请先做收货登记');
+        if (!r.receipt) fail('请先做收货登记');
+        const goods = r.receipt.items.reduce((s, i) => s + i.real_price * i.real_qty, 0);
+        const ded = r.receipt.items.reduce((s, i) => s + i.deduction, 0);
+        const fr = Math.round((Number(body.freight) || 0) * 100);
+        const amount = goods - ded + fr;
+        if (amount < 0) fail('应打款金额为负，请检查扣款与运费');
+        r.settle = { goods_amount: goods, deduction: ded, freight: fr, amount, created_at: stamp() };
+        r.status = 'priced'; r.priced_at = stamp();
+        saveReports(all); addLog('admin', '核价', r.code, '应打款 ' + (amount / 100).toFixed(2) + ' 元');
+        return { ok: true, amount };
+      }
+      if (act === 'pay') {
+        if (r.status !== 'priced') fail('当前状态不能打款');
+        const pc = 'PAY' + day() + String(all.filter(x => x.payment).length + 1).padStart(4, '0');
+        r.payment = { code: pc, amount: r.settle.amount, method: body.method || '微信', ref_no: body.ref_no || '', voucher: body.voucher || '', paid_at: stamp() };
+        r.status = 'paid'; r.paid_at = r.payment.paid_at;
+        saveReports(all); addLog('admin', '打款', r.code, pc + ' / ' + (r.settle.amount / 100).toFixed(2) + ' 元');
+        return { ok: true, code: pc, amount: r.settle.amount };
+      }
+      if (act === 'track') {
+        r.tracks.unshift({ state: body.state || '已签收', context: body.context || '', happen_at: stamp(), created_at: stamp() });
+        if ((body.state || '').indexOf('签收') >= 0 && ['submitted', 'accepted', 'in_transit'].includes(r.status)) {
+          r.status = 'arrived'; r.arrived_at = stamp();
+        }
+        saveReports(all); addLog('admin', '物流更新', r.code, body.state || ''); return { ok: true };
+      }
+    }
+
+    if (p === '/api/a/customers') {
+      const kw = (q.get('kw') || '').trim();
+      const all = reports();
+      let list = users();
+      if (kw) list = list.filter(u => (u.name + u.phone).indexOf(kw) >= 0);
+      return { items: list.map(u => ({
+        id: u.phone, name: u.name, phone: u.phone,
+        report_cnt: all.filter(r => r.phone === u.phone).length,
+        paid_sum: all.filter(r => r.phone === u.phone && r.payment).reduce((s, r) => s + r.payment.amount, 0),
+        credit_score: u.credit_score || 100, status: u.status || 'active', created_at: u.created_at || stamp()
+      })) };
+    }
+    const fm = p.match(/^\/api\/a\/customers\/(\d+)\/freeze$/);
+    if (fm) {
+      const us = users(); const u = us.find(x => x.phone === fm[1]);
+      if (!u) fail('客户不存在');
+      u.status = (body.frozen === 'true' || body.frozen === true) ? 'frozen' : 'active';
+      saveUsers(us); addLog('admin', u.status === 'frozen' ? '冻结客户' : '解冻客户', u.phone, '');
+      return { ok: true };
+    }
+
+    if (p === '/api/a/skus' && method === 'GET') return { items: skus().sort((a, b) => a.sort - b.sort) };
+    if (p === '/api/a/skus' && method === 'POST') {
+      const list = skus(); const s = list.find(x => x.id === Number(body.id));
+      if (!s) fail('商品不存在');
+      s.ref_price = Math.round((Number(body.ref_price) || 0) * 100);
+      wr(K_SKUS, list); addLog('admin', '修改报价', s.name + ' ' + s.spec, (s.ref_price / 100).toFixed(2) + ' 元');
+      return { ok: true };
+    }
+    if (p === '/api/a/logs') return { items: logs().slice(0, Number(q.get('limit') || 100)) };
+    if (p === '/api/a/upload') return { ok: true, url: '' };
+    fail('接口不存在：' + p);
+  }
+
+  function exportCsv() {
+    const rows = [['报单号', '客户', '手机号', '快递公司', '快递单号', '状态', '件数', '期望金额(元)', '货款(元)', '扣款(元)', '运费(元)', '应打款(元)', '打款时间', '创建时间']];
+    reports().slice().sort((a, b) => b.id - a.id).forEach(r => {
+      const v = reportView(r);
+      rows.push([v.code, v.customer_name, v.customer_phone, v.express_com_name, v.express_no, v.status_label, v.total_qty,
+        (v.expect_amount / 100).toFixed(2),
+        r.settle ? (r.settle.goods_amount / 100).toFixed(2) : '0.00',
+        r.settle ? (r.settle.deduction / 100).toFixed(2) : '0.00',
+        r.settle ? (r.settle.freight / 100).toFixed(2) : '0.00',
+        r.settle ? (r.settle.amount / 100).toFixed(2) : '0.00',
+        r.payment ? r.payment.paid_at : '', v.created_at]);
+    });
+    const csv = '\ufeff' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '报单导出_' + day() + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  window.MiniDB = { clientApi, adminApi, exportCsv, reports, meta, reset() { [K_USERS, K_REPORTS, K_SKUS, K_LOGS, K_CUR, K_ADMIN].forEach(k => localStorage.removeItem(k)); } };
+})();
+
+
+/* ================= 登录 ================= */
+$('#lBtn').onclick = async () => {
+  try {
+    await api('/api/a/login', {method: 'POST', body: JSON.stringify({username: $('#lUser').value.trim(), password: $('#lPwd').value})});
+    start();
+  } catch (e) { toast(e.message); }
+};
+$('#lPwd').addEventListener('keydown', e => { if (e.key === 'Enter') $('#lBtn').click(); });
+$('#logoutBtn').onclick = async () => { await api('/api/a/logout', {method: 'POST'}); location.reload(); };
+
+/* ================= 启动 ================= */
+async function start(){
+  try { await api('/api/a/summary'); } catch (e) { return; }
+  $('#loginView').classList.add('hide');
+  $('#appView').classList.remove('hide');
+  S.meta = await api('/api/meta');
+  S.skus = (await api('/api/a/skus')).items;
+  $('#whoAmI').textContent = 'admin';
+  loadSummary();
+  loadList();
+}
+
+/* ================= 导航 ================= */
+document.querySelectorAll('.side a').forEach(a => {
+  a.onclick = () => {
+    document.querySelectorAll('.side a').forEach(x => x.classList.toggle('on', x === a));
+    S.view = a.dataset.v; S.page = 1;
+    const t = {work: ['工作台', '今天要处理的事'], orders: ['全部报单', '按状态筛选、搜索、导出'],
+      customers: ['供货客户', '报单量、打款累计、冻结管理'], skus: ['商品与报价', '改价立即对客户端生效'],
+      logs: ['操作日志', '谁在什么时候做了什么']}[S.view];
+    $('#pageTitle').textContent = t[0]; $('#pageSub').textContent = t[1];
+    $('#toolbar').classList.toggle('hide', !['work', 'orders'].includes(S.view));
+    $('#kpis').classList.toggle('hide', S.view === 'logs');
+    if (S.view === 'customers') loadCustomers();
+    else if (S.view === 'skus') loadSkus();
+    else if (S.view === 'logs') loadLogs();
+    else loadList();
+  };
+});
+
+/* ================= 统计 ================= */
+async function loadSummary(){
+  const s = await api('/api/a/summary');
+  const todo = (s.todo_accept || 0) + (s.todo_receive || 0) + (s.todo_price || 0) + (s.todo_pay || 0);
+  $('#badgeTodo').textContent = todo || 0;
+  $('#kpis').innerHTML = `
+    <div class="kpi warn"><span>待受理</span><b>${s.todo_accept || 0}</b></div>
+    <div class="kpi warn"><span>待收货</span><b>${s.todo_receive || 0}</b></div>
+    <div class="kpi p"><span>待核价</span><b>${s.todo_price || 0}</b></div>
+    <div class="kpi warn"><span>待打款（${money(s.pending_amount)}）</span><b>${s.todo_pay || 0}</b></div>
+    <div class="kpi ok"><span>累计已打款</span><b>${money(s.paid_total)}</b></div>
+    <div class="kpi"><span>客户数 / 今日报单</span><b>${s.customers || 0} / ${s.today_reports || 0}</b></div>`;
+}
+
+/* ================= 列表 ================= */
+$('#segs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#segs button').forEach(x => x.classList.toggle('on', x === b));
+  S.status = b.dataset.s; S.page = 1; loadList();
+});
+let kwTimer;
+$('#kw').addEventListener('input', e => {
+  clearTimeout(kwTimer);
+  kwTimer = setTimeout(() => { S.kw = e.target.value.trim(); S.page = 1; loadList(); }, 300);
+});
+$('#refreshBtn').onclick = () => { loadSummary(); loadList(); };
+$('#exportBtn').onclick = () => { MODE === 'local' ? MiniDB.exportCsv() : (location.href = '/api/a/export.csv'); };
+
+async function loadList(){
+  if (!['work','orders'].includes(S.view)) return;
+  const q = new URLSearchParams({status: S.status, kw: S.kw, page: S.page, size: S.size});
+  const r = await api('/api/a/reports?' + q);
+  S.list = r.items; S.total = r.total;
+  $('#cntTip').textContent = `共 ${r.total} 条`;
+  if (!r.items.length) {
+    $('#tableWrap').innerHTML = '<div class="empty">没有符合条件的报单</div>';
+    $('#pager').innerHTML = ''; return;
+  }
+  $('#tableWrap').innerHTML = `
+  <table>
+    <thead><tr>
+      <th style="width:120px">报单号</th><th>客户</th><th style="width:190px">快递</th>
+      <th style="width:60px">件数</th><th style="width:100px">期望金额</th>
+      <th style="width:100px">应打款</th><th style="width:100px">状态</th><th style="width:120px">提交时间</th>
+    </tr></thead>
+    <tbody>
+    ${r.items.map(o => `
+      <tr data-id="${o.id}">
+        <td class="mono">${o.code}</td>
+        <td>${o.customer_name}<div class="muted mono" style="font-size:11.5px">${o.customer_phone}</div></td>
+        <td>${o.express_com_name || '—'}<div class="muted mono" style="font-size:11.5px">${o.express_no}</div></td>
+        <td>${o.total_qty}</td>
+        <td class="mono">${money(o.expect_amount)}</td>
+        <td class="mono">${o.amount ? money(o.amount) : '—'}</td>
+        <td><span class="tag ${tagCls(o.status)}">${o.status_label}</span></td>
+        <td class="muted" style="font-size:12.5px">${o.created_at.slice(5, 16)}</td>
+      </tr>`).join('')}
+    </tbody>
+  </table>`;
+  document.querySelectorAll('tbody tr').forEach(tr => tr.onclick = () => openDrawer(tr.dataset.id));
+  const pages = Math.ceil(r.total / S.size);
+  $('#pager').innerHTML = pages > 1
+    ? `<button class="btn line sm" ${S.page <= 1 ? 'disabled' : ''} id="prevP">上一页</button>
+       <span>${S.page} / ${pages}</span>
+       <button class="btn line sm" ${S.page >= pages ? 'disabled' : ''} id="nextP">下一页</button>` : '';
+  const p = $('#prevP'), n = $('#nextP');
+  if (p) p.onclick = () => { S.page--; loadList(); };
+  if (n) n.onclick = () => { S.page++; loadList(); };
+}
+
+/* ================= 详情 / 处理 ================= */
+$('#dClose').onclick = closeDrawer;
+$('#mask').onclick = closeDrawer;
+function closeDrawer(){ $('#drawer').classList.remove('on'); $('#mask').classList.remove('on'); }
+
+async function openDrawer(id){
+  const d = await api('/api/a/reports/' + id);
+  S.cur = d;
+  $('#dTitle').textContent = `${d.code} · ${d.customer_name}`;
+  const st = d.status;
+  const items = d.items.map(it => {
+    const ri = (d.receipt && d.receipt.items || []).find(x => x.report_item_id === it.id);
+    return {it, ri};
+  });
+
+  let body = `
+    <div class="panel">
+      <h4>基本信息</h4>
+      <div class="kv"><span>客户</span><b>${d.customer_name} · ${d.customer_phone}</b></div>
+      <div class="kv"><span>快递</span><b>${S.meta.express_com[d.express_com] || '—'} ${d.express_no}</b></div>
+      <div class="kv"><span>提交时间</span><b>${d.created_at}</b></div>
+      <div class="kv"><span>客户期望金额</span><b>${money(d.expect_amount)}（${d.total_qty} 件）</b></div>
+      ${d.note ? `<div class="kv"><span>客户备注</span><b style="max-width:65%;text-align:right">${d.note}</b></div>` : ''}
+      ${d.reject_reason ? `<div class="kv"><span>拒收原因</span><b style="color:var(--danger)">${d.reject_reason}</b></div>` : ''}
+    </div>`;
+
+  if (d.disputes && d.disputes.length) {
+    body += `<div class="warnbox">客户提交了争议：${d.disputes[0].reason}<br>可先电话沟通，再修改收货数据重算。</div>`;
+  }
+
+  // 明细 + 收货录入
+  if (['accepted','in_transit','arrived','received','priced','paid'].includes(st)) {
+    if (st === 'paid') {
+      body += `<div class="panel"><h4>实收与核价</h4>
+        ${items.map(({it, ri}) => `<div class="kv"><span>${it.sku_name} ${it.spec}</span>
+          <b>报 ${it.qty} → 实收 ${ri ? ri.real_qty : '—'} 件 · ${ri ? money(ri.real_price) : ''} · ${ri ? ri.grade : ''}</b></div>`).join('')}
+        ${d.settle ? `<div class="total"><span>应打款</span><b>${money(d.settle.amount)}</b></div>` : ''}
+        ${d.payment ? `<div class="kv" style="margin-top:8px"><span>打款单</span><b>${d.payment.code} · ${d.payment.ref_no || '无流水号'}</b></div>
+          <div class="kv"><span>打款时间</span><b>${d.payment.paid_at}</b></div>` : ''}
+        ${d.payment && d.payment.voucher ? `<img class="thumb" src="${d.payment.voucher}">` : ''}
+      </div>`;
+    } else {
+      body += `<div class="panel"><h4>收货录入（实收 / 成色 / 核定单价 / 扣款）</h4>
+        ${items.map(({it, ri}, i) => `
+          <div class="rform" data-i="${i}">
+            <div><label>${it.sku_name} ${it.spec}<br><span class="muted">报 ${it.qty} 件 × ${money2(it.expect_price)}</span></label>
+              <input data-f="qty" data-ri="${it.id}" type="number" min="0" value="${ri ? ri.real_qty : it.qty}"></div>
+            <div><label>成色</label>
+              <select data-f="grade" data-ri="${it.id}">
+                ${['优','良','次','残'].map(g => `<option ${ri && ri.grade === g ? 'selected' : ''}>${g}</option>`).join('')}
+              </select></div>
+            <div><label>核定单价</label>
+              <input data-f="price" data-ri="${it.id}" type="number" step="0.01" value="${money2(ri ? ri.real_price : it.expect_price)}"></div>
+            <div><label>扣款(元)</label>
+              <input data-f="ded" data-ri="${it.id}" type="number" step="0.01" value="${money2(ri ? ri.deduction : 0)}"></div>
+            <div><label>备注</label>
+              <input data-f="remark" data-ri="${it.id}" value="${ri ? ri.remark : ''}" placeholder="瑕疵说明"></div>
+          </div>`).join('')}
+        <div class="rform" style="grid-template-columns:1fr 1fr">
+          <div><label>运费（正数=补贴客户，负数=扣客户）</label>
+            <input id="freight" type="number" step="0.01" value="${d.settle ? money2(d.settle.freight) : 0}"></div>
+          <div><label>收货备注</label><input id="rcNote" value="${d.receipt ? d.receipt.note : ''}" placeholder="开箱情况、外箱状态"></div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;margin-top:6px">
+          <input type="file" id="rcPhoto" accept="image/*" style="font-size:12.5px">
+          ${d.receipt && d.receipt.photo ? '<img class="thumb" src="' + d.receipt.photo + '" style="max-width:80px">' : ''}
+        </div>
+        <div class="total"><span>应打款</span><b id="calcAmt">¥0.00</b></div>
+        <div class="foot-btns">
+          <button class="btn ok" id="btnReceive">保存收货</button>
+          <button class="btn" id="btnPrice">保存并核价</button>
+        </div>
+        <div class="muted" style="font-size:12px;margin-top:10px;line-height:1.6">
+          应打款 = Σ(核定单价 × 实收数量) − 扣款合计 + 运费；核价后客户即可看到金额，打款后状态变为「已打款」。
+        </div>
+      </div>`;
+    }
+  }
+
+  // 操作区
+  if (st === 'submitted') {
+    body += `<div class="panel"><h4>受理</h4>
+      <div class="muted" style="font-size:12.5px;margin-bottom:10px">核对快递单号与客户描述一致后受理；受理后货物到仓即可收货。</div>
+      <div class="foot-btns">
+        <button class="btn ok" id="btnAccept">受理报单</button>
+        <button class="btn line" id="btnReject">拒收 / 退回</button>
+      </div></div>`;
+  }
+  if (st === 'accepted' || st === 'in_transit') {
+    body += `<div class="panel"><h4>物流</h4>
+      <div class="foot-btns">
+        <button class="btn line" id="btnTrack">手工标记「已签收」</button>
+        <button class="btn line" id="btnReject2">拒收 / 退回</button>
+      </div><div class="muted" style="font-size:12px;margin-top:8px">接入快递100后签收会自动流转，这里是手工兜底。</div></div>`;
+  }
+  if (st === 'priced') {
+    body += `<div class="panel"><h4>打款（线下转账后回填）</h4>
+      <div class="okbox">应打款 <b>${money(d.settle.amount)}</b> · 收款人 ${d.payee_info || '见客户资料'}。请先在支付宝/银行完成转账，再回填流水号。</div>
+      <div class="rform" style="grid-template-columns:1fr 1.2fr">
+        <div><label>方式</label><select id="payMethod"><option value="alipay">支付宝</option><option value="bank">银行卡</option><option value="wechat">微信</option></select></div>
+        <div><label>流水号 / 订单号</label><input id="payRef" placeholder="转账凭证上的单号"></div>
+      </div>
+      <div style="margin-top:6px"><label style="font-size:11.5px;color:var(--sub)">凭证截图（选填）</label>
+        <input type="file" id="payVoucher" accept="image/*" style="font-size:12.5px"></div>
+      <div class="foot-btns"><button class="btn ok" id="btnPay">标记已打款</button>
+        <button class="btn line" id="btnRePrice">重新核价</button></div>
+    </div>`;
+  }
+
+  // 物流轨迹
+  if (d.tracks && d.tracks.length) {
+    body += `<div class="panel"><h4>物流轨迹</h4>
+      ${d.tracks.slice(0, 6).map(t => `<div class="kv"><span>${t.happen_at || t.created_at}</span>
+        <b style="max-width:70%;text-align:right;font-weight:400">${t.context || t.state}</b></div>`).join('')}</div>`;
+  }
+
+  $('#dBody').innerHTML = body;
+  $('#drawer').classList.add('on'); $('#mask').classList.add('on');
+  bindDrawerActions(d);
+}
+
+function readItems(){
+  const out = [];
+  document.querySelectorAll('#dBody .rform [data-ri]').forEach(() => {});
+  const g = {};
+  document.querySelectorAll('#dBody [data-ri]').forEach(el => {
+    const id = el.dataset.ri; g[id] = g[id] || {};
+    g[id][el.dataset.f] = el.value;
+  });
+  Object.entries(g).forEach(([id, v]) => out.push({
+    report_item_id: Number(id),
+    real_qty: parseInt(v.qty) || 0,
+    grade: v.grade || '良',
+    real_price: parseFloat(v.price) || 0,
+    deduction: parseFloat(v.ded) || 0,
+    remark: v.remark || ''
+  }));
+  return out;
+}
+function calc(){
+  const items = readItems();
+  const goods = items.reduce((s, i) => s + Math.round(i.real_price * 100) * i.real_qty, 0);
+  const ded = items.reduce((s, i) => s + Math.round(i.deduction * 100), 0);
+  const fr = Math.round((parseFloat($('#freight') && $('#freight').value) || 0) * 100);
+  return Math.max(0, goods - ded + fr);
+}
+
+function bindDrawerActions(d){
+  const rc = $('#btnReceive'), pr = $('#btnPrice');
+  if (rc || pr) {
+    const upd = () => { const a = $('#calcAmt'); if (a) a.textContent = money(calc()); };
+    document.querySelectorAll('#dBody input,#dBody select').forEach(el => el.addEventListener('input', upd));
+    upd();
+  }
+  const upload = async (input) => {
+    if (!input.files || !input.files[0]) return '';
+    const fd = new FormData(); fd.append('file', input.files[0]);
+    const j = await apiForm('/api/a/upload', fd);
+    return j.url || '';
+  };
+
+  const doReceive = async (thenPrice) => {
+    const items = readItems();
+    if (!items.length) return toast('没有可提交的明细');
+    if (items.some(i => i.real_qty < 0)) return toast('实收数量不能为负');
+    try {
+      let photo = d.receipt ? d.receipt.photo : '';
+      const fi = $('#rcPhoto'); if (fi) photo = (await upload(fi)) || photo;
+      await api(`/api/a/reports/${d.id}/receive`, {method: 'POST', body: JSON.stringify({
+        note: $('#rcNote') ? $('#rcNote').value : '', photo, items
+      })});
+      if (thenPrice) {
+        await api(`/api/a/reports/${d.id}/price`, {method: 'POST', body: JSON.stringify({
+          freight: parseFloat($('#freight').value) || 0, note: ''
+        })});
+        toast('已收货并核价，客户可见金额');
+      } else toast('已保存收货');
+      await openDrawer(d.id); loadSummary(); loadList();
+    } catch (e) { toast(e.message); }
+  };
+  if ($('#btnReceive')) $('#btnReceive').onclick = () => doReceive(false);
+  if ($('#btnPrice')) $('#btnPrice').onclick = () => doReceive(true);
+
+  if ($('#btnAccept')) $('#btnAccept').onclick = async () => {
+    try { await api(`/api/a/reports/${d.id}/accept`, {method: 'POST'}); toast('已受理'); await openDrawer(d.id); loadSummary(); loadList(); }
+    catch (e) { toast(e.message); }
+  };
+  const rej = async () => {
+    const r = prompt('拒收原因（客户可见）'); if (r === null) return;
+    const fd = new FormData(); fd.append('reason', r);
+    try {
+      await apiForm(`/api/a/reports/${d.id}/reject`, fd);
+      toast('已拒收'); closeDrawer(); loadSummary(); loadList();
+    } catch (e) { toast(e.message); }
+  };
+  if ($('#btnReject')) $('#btnReject').onclick = rej;
+  if ($('#btnReject2')) $('#btnReject2').onclick = rej;
+
+  if ($('#btnTrack')) $('#btnTrack').onclick = async () => {
+    const fd = new FormData(); fd.append('state', '已签收'); fd.append('context', '管理员手工标记签收');
+    await apiForm(`/api/a/reports/${d.id}/track`, fd);
+    toast('已标记签收'); await openDrawer(d.id); loadSummary(); loadList();
+  };
+
+  if ($('#btnPay')) $('#btnPay').onclick = async () => {
+    const ref = $('#payRef').value.trim();
+    if (!ref) return toast('请填写转账流水号，便于日后对账');
+    try {
+      let voucher = '';
+      const f = $('#payVoucher'); if (f) voucher = await upload(f);
+      await api(`/api/a/reports/${d.id}/pay`, {method: 'POST', body: JSON.stringify({
+        method: $('#payMethod').value, ref_no: ref, voucher, note: ''
+      })});
+      toast('已标记打款'); await openDrawer(d.id); loadSummary(); loadList();
+    } catch (e) { toast(e.message); }
+  };
+  if ($('#btnRePrice')) $('#btnRePrice').onclick = () => {
+    $('#dBody').scrollTop = 0;
+    toast('直接修改上方收货数据，再点「保存并核价」即可重算');
+  };
+}
+
+/* ================= 客户 ================= */
+async function loadCustomers(){
+  const r = await api('/api/a/customers');
+  $('#tableWrap').innerHTML = `<table>
+    <thead><tr><th>客户</th><th>手机号</th><th>报单数</th><th>累计打款</th><th>信用分</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
+    <tbody>${r.items.map(c => `<tr>
+      <td>${c.name}</td><td class="mono">${c.phone}</td><td>${c.report_cnt}</td>
+      <td class="mono">${money(c.paid_sum)}</td><td>${c.credit_score}</td>
+      <td><span class="tag ${c.status === 'active' ? 'ok' : 'bad'}">${c.status === 'active' ? '正常' : '已冻结'}</span></td>
+      <td class="muted">${c.created_at.slice(0, 10)}</td>
+      <td><button class="btn line sm" data-fz="${c.id}" data-st="${c.status}">${c.status === 'active' ? '冻结' : '解冻'}</button></td>
+    </tr>`).join('')}</tbody></table>`;
+  $('#pager').innerHTML = '';
+  document.querySelectorAll('[data-fz]').forEach(b => b.onclick = async () => {
+    const fd = new FormData(); fd.append('frozen', b.dataset.st === 'active' ? 'true' : 'false');
+    await apiForm(`/api/a/customers/${b.dataset.fz}/freeze`, fd);
+    toast('已更新'); loadCustomers();
+  });
+}
+
+/* ================= 商品 ================= */
+async function loadSkus(){
+  const r = await api('/api/a/skus');
+  S.skus = r.items;
+  $('#tableWrap').innerHTML = `
+    <table>
+      <thead><tr><th>品类</th><th>品牌</th><th>名称</th><th>规格</th><th>单位</th><th>参考价</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody>${r.items.map(s => `<tr>
+        <td>${s.cat}</td><td>${s.brand}</td><td>${s.name}</td><td>${s.spec}</td><td>${s.unit}</td>
+        <td><input data-p="${s.id}" value="${money2(s.ref_price)}" style="width:90px" class="mono"></td>
+        <td><span class="tag ${s.status === 'on' ? 'ok' : 'gray'}">${s.status === 'on' ? '在售' : '下架'}</span></td>
+        <td><button class="btn line sm" data-save="${s.id}">保存</button></td>
+      </tr>`).join('')}</tbody></table>
+    <div class="muted" style="font-size:12.5px;margin-top:10px">改价后客户端「今日收货价」立即生效；正在进行的报单不受影响。</div>`;
+  $('#pager').innerHTML = '';
+  document.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
+    const id = Number(b.dataset.save);
+    const s = S.skus.find(x => x.id === id);
+    const v = Number(document.querySelector(`[data-p="${id}"]`).value) || 0;
+    try {
+      await api('/api/a/skus', {method: 'POST', body: JSON.stringify({
+        id, cat: s.cat, brand: s.brand, name: s.name, spec: s.spec, unit: s.unit,
+        ref_price: v, status: s.status, sort: s.sort
+      })});
+      toast('已保存'); loadSkus();
+    } catch (e) { toast(e.message); }
+  });
+}
+
+/* ================= 日志 ================= */
+async function loadLogs(){
+  const r = await api('/api/a/logs?limit=120');
+  $('#tableWrap').innerHTML = `<table>
+    <thead><tr><th style="width:150px">时间</th><th style="width:130px">操作人</th><th style="width:130px">动作</th><th>对象</th><th>详情</th></tr></thead>
+    <tbody>${r.items.map(l => `<tr><td class="muted mono">${l.created_at}</td><td>${l.actor}</td>
+      <td>${l.action}</td><td class="mono">${l.target}</td>
+      <td class="muted" style="font-size:12.5px">${(l.detail || '').slice(0, 120)}</td></tr>`).join('')}</tbody></table>`;
+  $('#pager').innerHTML = '';
+}
+
+(async () => {
+  try { const r = await fetch('/healthz', {cache: 'no-store'}); if (r.ok) MODE = 'live'; } catch (e) {}
+  start();
+})();
+</script>
+</body>
+</html>
