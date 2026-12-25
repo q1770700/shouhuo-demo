@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>收货报单 · 报单端</title>
+<link rel="manifest" href="/c/manifest.webmanifest">
+<style>
+  :root{
+    --bg:#f2f4f8; --card:#fff; --text:#0f172a; --sub:#6b7280; --line:#e8ebf1;
+    --primary:#2563eb; --primary-d:#1d4ed8; --ok:#0d9488; --warn:#d97706; --danger:#dc2626;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{background:#0f172a}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    background:var(--bg); color:var(--text); font-size:15px; line-height:1.5;
+  }
+  #mainView{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
+  a{color:var(--primary);text-decoration:none}
+  .wrap{max-width:520px;margin:0 auto;padding:0 14px}
+  .hide{display:none!important}
+
+  /* ---------- 登录 ---------- */
+  .auth{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:28px 20px;background:linear-gradient(160deg,#0f172a 0%,#1e293b 45%,#2563eb 130%)}
+  .auth h1{color:#fff;font-size:26px;margin:0 0 6px;letter-spacing:.5px}
+  .auth p.slogan{color:#94a3b8;margin:0 0 28px;font-size:14px}
+  .auth .card{padding:20px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:13px;color:var(--sub);margin-bottom:6px}
+  input,select,textarea{
+    width:100%;padding:12px 13px;border:1px solid var(--line);border-radius:10px;font-size:15px;
+    background:#fbfcfe;color:var(--text);outline:none;font-family:inherit;
+  }
+  input:focus,select:focus,textarea:focus{border-color:var(--primary);background:#fff}
+  .btn{display:block;width:100%;padding:13px;border:0;border-radius:11px;background:var(--primary);
+    color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+  .btn:active{background:var(--primary-d)}
+  .btn.ghost{background:#eef2ff;color:var(--primary)}
+  .btn.line{background:#fff;color:var(--text);border:1px solid var(--line)}
+  .btn.sm{padding:8px 12px;font-size:13px;width:auto;border-radius:9px;display:inline-block}
+  .btn.danger{background:#fef2f2;color:var(--danger)}
+  .switch{text-align:center;margin-top:14px;font-size:14px;color:var(--sub)}
+  .switch b{color:var(--primary);cursor:pointer}
+
+  /* ---------- 首页 ---------- */
+  .topbar{background:#0f172a;color:#fff;padding:calc(14px + env(safe-area-inset-top)) 0 16px}
+  .topbar .row{display:flex;justify-content:space-between;align-items:flex-start}
+  .topbar .hi{font-size:13px;color:#94a3b8}
+  .topbar .nm{font-size:19px;font-weight:700;margin-top:2px}
+  .topbar .stat{display:flex;gap:10px;margin-top:16px}
+  .topbar .stat div{flex:1;background:rgba(255,255,255,.08);border-radius:12px;padding:10px 12px}
+  .topbar .stat b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+  .topbar .stat span{font-size:11px;color:#94a3b8}
+
+  .tabs{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);
+    display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:30}
+  .tabs button{flex:1;border:0;background:none;padding:9px 0 8px;color:#94a3b8;font-size:11px;cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;gap:3px}
+  .tabs button i{font-style:normal;font-size:19px;line-height:1}
+  .tabs button.on{color:var(--primary);font-weight:600}
+
+  .sec{margin-top:14px}
+  .sec-title{display:flex;justify-content:space-between;align-items:baseline;margin:0 2px 8px}
+  .sec-title h3{margin:0;font-size:15px;font-weight:600}
+  .sec-title small{color:var(--sub);font-size:12px}
+  .card{background:var(--card);border-radius:var(--radius);padding:14px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+
+  /* 报价 */
+  .price-cat{margin-bottom:14px}
+  .price-cat h4{margin:0 0 8px;font-size:13px;color:var(--sub);font-weight:600;letter-spacing:.5px}
+  .price-row{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px dashed var(--line)}
+  .price-row:last-child{border-bottom:0}
+  .price-row .nm{font-size:14px}
+  .price-row .sp{font-size:12px;color:var(--sub);margin-top:2px}
+  .price-row .pr{font-size:16px;font-weight:700;color:var(--primary);font-variant-numeric:tabular-nums}
+  .price-row .pr small{font-size:11px;color:var(--sub);font-weight:400}
+
+  /* 报单 */
+  .item-box{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px;background:#fbfcfe}
+  .item-box .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .item-box .hd span{font-size:13px;color:var(--sub)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .hint{font-size:12px;color:var(--sub);margin-top:6px;line-height:1.4}
+  .sum{display:flex;justify-content:space-between;align-items:center;padding:12px 2px 4px;font-size:14px}
+  .sum b{font-size:19px;color:var(--primary)}
+
+  /* 订单卡 */
+  .ord{background:#fff;border-radius:var(--radius);padding:13px;margin-bottom:10px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+  .ord .r1{display:flex;justify-content:space-between;align-items:center}
+  .ord .code{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+  .ord .r2{margin-top:7px;font-size:14px}
+  .ord .r3{margin-top:6px;font-size:12px;color:var(--sub);display:flex;justify-content:space-between}
+  .ord .amt{color:var(--primary);font-weight:700}
+  .badge{font-size:11px;padding:3px 9px;border-radius:999px;background:#eef2ff;color:var(--primary);white-space:nowrap}
+  .badge.ok{background:#ecfdf5;color:var(--ok)}
+  .badge.warn{background:#fffbeb;color:var(--warn)}
+  .badge.bad{background:#fef2f2;color:var(--danger)}
+  .badge.gray{background:#f1f5f9;color:#64748b}
+
+  .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;-webkit-overflow-scrolling:touch}
+  .chips button{flex:0 0 auto;border:1px solid var(--line);background:#fff;color:var(--sub);border-radius:999px;
+    padding:7px 14px;font-size:13px;cursor:pointer}
+  .chips button.on{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600}
+
+  .empty{text-align:center;color:#9ca3af;font-size:13px;padding:44px 0}
+
+  /* 详情抽屉 */
+  .sheet{position:fixed;inset:0;background:#fff;z-index:50;overflow-y:auto;
+    padding-bottom:calc(24px + env(safe-area-inset-bottom));display:none}
+  .sheet.on{display:block}
+  .sheet .bar{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--line);
+    padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;gap:10px;z-index:2}
+  .sheet .bar b{font-size:16px}
+  .sheet .bar .back{border:0;background:none;font-size:20px;color:var(--text);cursor:pointer;padding:0 4px}
+  .tl{position:relative;padding-left:20px;margin-top:6px}
+  .tl:before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:2px;background:var(--line)}
+  .tl div{position:relative;padding:0 0 14px}
+  .tl div:before{content:"";position:absolute;left:-19px;top:5px;width:8px;height:8px;border-radius:50%;
+    background:#cbd5e1;border:2px solid #fff}
+  .tl div.done:before{background:var(--primary)}
+  .tl .t{font-size:14px;font-weight:600}
+  .tl .s{font-size:12px;color:var(--sub);margin-top:1px}
+  .kv{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed var(--line);font-size:14px}
+  .kv:last-child{border-bottom:0}
+  .kv span:first-child{color:var(--sub)}
+  .kv b{font-variant-numeric:tabular-nums}
+  .rowline{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed var(--line);font-size:13px}
+  .rowline:last-child{border-bottom:0}
+
+  .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:rgba(15,23,42,.92);
+    color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;z-index:99;opacity:0;transition:.2s;pointer-events:none;max-width:80%}
+  .toast.on{opacity:1}
+  .payee-tip{background:#fffbeb;border:1px solid #fde68a;color:#92400e;padding:10px 12px;border-radius:10px;font-size:12.5px;line-height:1.5}
+</style>
+</head>
+<body>
+
+<!-- ============ 登录 / 注册 ============ -->
+<div id="authView" class="auth">
+  <div class="wrap">
+    <h1>收货报单</h1>
+    <p class="slogan">寄货前先报单 · 到货核价 · 打款全程可查</p>
+    <div class="card">
+      <div class="field"><label>手机号</label><input id="aPhone" type="tel" inputmode="numeric" maxlength="11" placeholder="11 位手机号"></div>
+      <div class="field" id="nameField" style="display:none"><label>称呼</label><input id="aName" placeholder="例如：王姐"></div>
+      <div class="field"><label>密码</label><input id="aPwd" type="password" placeholder="至少 6 位"></div>
+      <button class="btn" id="aSubmit">登录</button>
+      <div class="switch"><span id="aSwitchText">还没有账号？</span> <b id="aSwitch">立即注册</b></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 主体 ============ -->
+<div id="mainView" class="hide">
+  <div class="topbar">
+    <div class="wrap">
+      <div class="row">
+        <div>
+          <div class="hi">你好，</div>
+          <div class="nm" id="mName">—</div>
+        </div>
+        <div style="text-align:right;font-size:12px;color:#94a3b8" id="mPhone"></div>
+      </div>
+      <div class="stat">
+        <div><b id="mPending">¥0</b><span>待打款</span></div>
+        <div><b id="mPaid">¥0</b><span>已打款</span></div>
+        <div><b id="mShipping">0</b><span>在途单</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <!-- 报价 -->
+    <section id="tab-price" class="page">
+      <div class="sec">
+        <div class="sec-title"><h3>今日收货价</h3><small id="priceDate"></small></div>
+        <div id="priceList"></div>
+        <div class="hint">报价为参考收货价，实际以到货质检核定为准；成色、批次、效期不同会有差异。</div>
+      </div>
+    </section>
+
+    <!-- 报单 -->
+    <section id="tab-new" class="page hide">
+      <div class="sec">
+        <div class="sec-title"><h3>新建报单</h3><small>寄货后立即报单</small></div>
+        <div class="card">
+          <div id="itemsWrap"></div>
+          <button class="btn line sm" id="addItem" style="margin-bottom:14px">＋ 添加一项货物</button>
+          <div class="field">
+            <label>快递公司</label>
+            <select id="expCom"></select>
+          </div>
+          <div class="field">
+            <label>快递单号</label>
+            <input id="expNo" placeholder="填写后不可修改，请核对" autocapitalize="characters">
+          </div>
+          <div class="field">
+            <label>备注（选填）</label>
+            <textarea id="note" rows="2" placeholder="例如：外箱有磕碰 / 分两个包裹"></textarea>
+          </div>
+          <div class="sum"><span>预计金额</span><b id="preview">¥0.00</b></div>
+          <button class="btn" id="submitReport" style="margin-top:10px">提交报单</button>
+          <div class="hint">一个快递单号只能报一次；同一包裹多件货物请在一张单里添加多项明细。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 我的报单 -->
+    <section id="tab-orders" class="page hide">
+      <div class="chips" id="ordChips">
+        <button data-s="all" class="on">全部</button>
+        <button data-s="doing">进行中</button>
+        <button data-s="done">已完成</button>
+      </div>
+      <div id="ordList"></div>
+    </section>
+
+    <!-- 我的 -->
+    <section id="tab-me" class="page hide">
+      <div class="sec">
+        <div class="sec-title"><h3>收款账户</h3><small>打款打到这里</small></div>
+        <div class="card">
+          <div id="payeeNow" class="payee-tip" style="margin-bottom:12px">尚未填写收款账户</div>
+          <div class="field"><label>收款方式</label>
+            <select id="pKind"><option value="alipay">支付宝</option><option value="bank">银行卡</option></select>
+          </div>
+          <div class="field"><label>收款人姓名</label><input id="pName" placeholder="与账户实名一致"></div>
+          <div class="field"><label>账号</label><input id="pNo" placeholder="支付宝账号 / 银行卡号"></div>
+          <div class="field" id="bankField" style="display:none"><label>开户行</label><input id="pBank" placeholder="例如：工商银行南昌分行"></div>
+          <button class="btn" id="savePayee">保存收款账户</button>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-title"><h3>对账</h3><small>按单核对</small></div>
+        <div class="card" id="billBox"></div>
+      </div>
+      <div class="sec" style="margin-bottom:20px">
+        <button class="btn line" id="logout">退出登录</button>
+      </div>
+    </section>
+  </div>
+
+  <nav class="tabs">
+    <button data-t="price" class="on"><i>💰</i>报价</button>
+    <button data-t="new"><i>📦</i>报单</button>
+    <button data-t="orders"><i>📋</i>我的报单</button>
+    <button data-t="me"><i>👤</i>我的</button>
+  </nav>
+</div>
+
+<!-- ============ 报单详情 ============ -->
+<div class="sheet" id="sheet">
+  <div class="bar"><button class="back" id="sheetBack">‹</button><b>报单详情</b></div>
+  <div class="wrap" id="sheetBody" style="padding-top:14px"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= 基础 ================= */
+const $ = s => document.querySelector(s);
+let MODE = 'local';
+const api = async (path, opt = {}) => (MODE === 'local' ? mockApi(path, opt) : realApi(path, opt));
+const apiForm = async (path, fd) => {
+  if (MODE === 'local') return mockApi(path, {method: 'POST', form: fd});
+  const r = await fetch(path, {method: 'POST', body: fd, credentials: 'same-origin'});
+  if (!r.ok) { let t = {}; try { t = await r.json(); } catch (e) {} throw new Error(t.detail || '提交失败'); }
+  return {};
+};
+const realApi = async (path, opt = {}) => {
+  const res = await fetch(path, {headers: {'Content-Type': 'application/json'}, credentials: 'same-origin', ...opt});
+  let data = {};
+  try { data = await res.json(); } catch (e) {}
+  if (!res.ok) throw new Error(data.detail || '网络异常，请稍后再试');
+  return data;
+};
+const money = fen => '¥' + ((fen || 0) / 100).toFixed(2);
+const money2 = fen => ((fen || 0) / 100).toFixed(2);
+let toastTimer;
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200);
+}
+const badgeCls = st => st === 'paid' ? 'ok' : (st === 'priced' ? 'warn' : (['rejected','cancelled','disputed'].includes(st) ? 'bad' : (['submitted'].includes(st) ? 'gray' : '')));
+
+const state = { me: null, skus: [], com: {}, orders: [], filter: 'all', items: [] };
+
+/* ================= 本地演示模式（单文件版内置数据） ================= */
+const SKUS = [
+  {id:1,cat:'母婴',brand:'爱他美',name:'爱他美卓萃',spec:'1段 800g',unit:'罐',ref_price:20500,status:'on'},
+  {id:2,cat:'母婴',brand:'爱他美',name:'爱他美卓萃',spec:'2段 800g',unit:'罐',ref_price:19500,status:'on'},
+  {id:3,cat:'母婴',brand:'爱他美',name:'爱他美卓萃',spec:'3段 800g',unit:'罐',ref_price:18500,status:'on'},
+  {id:4,cat:'母婴',brand:'好奇',name:'好奇金装纸尿裤',spec:'S码 84片',unit:'包',ref_price:9500,status:'on'},
+  {id:5,cat:'母婴',brand:'好奇',name:'好奇金装纸尿裤',spec:'M码 76片',unit:'包',ref_price:9500,status:'on'},
+  {id:6,cat:'拍立得',brand:'富士',name:'instax mini 12',spec:'标准套装',unit:'台',ref_price:42000,status:'on'},
+  {id:7,cat:'拍立得',brand:'富士',name:'instax mini EVO',spec:'标准套装',unit:'台',ref_price:78000,status:'on'},
+  {id:8,cat:'拍立得',brand:'富士',name:'instax LiPlay',spec:'标准套装',unit:'台',ref_price:62000,status:'on'},
+  {id:9,cat:'拍立得',brand:'富士',name:'instax 相纸 mini',spec:'白框 10张',unit:'盒',ref_price:4200,status:'on'},
+  {id:10,cat:'拍立得',brand:'富士',name:'instax 相纸 mini',spec:'彩虹 10张',unit:'盒',ref_price:4600,status:'on'}
+];
+const EXPRESS = {shunfeng:'顺丰速运',yuantong:'圆通速递',zhongtong:'中通快递',yunda:'韵达快递',shentong:'申通快递',jd:'京东物流',jtexpress:'极兔速递',ems:'EMS',youzhengguonei:'邮政快递包裹'};
+const LABEL = {submitted:'待受理',accepted:'已受理',in_transit:'在途',arrived:'已签收待收货',received:'已收货',priced:'已核价',paid:'已打款',rejected:'已拒收',cancelled:'已取消',disputed:'争议中'};
+
+const LS = {
+  get(k, d){ try { const v = JSON.parse(localStorage.getItem(k)); return v === null ? d : v; } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+};
+const pad = n => (n < 10 ? '0' + n : '' + n);
+const stamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const err = m => { throw new Error(m); };
+const curPhone = () => LS.get('sh_cur', '');
+
+function seedReports(phone){
+  const now = Date.now();
+  const t = h => stamp(new Date(now - h * 3600 * 1000));
+  const mk = (o) => Object.assign({
+    id: 0, code: '', phone, note: '', status:'submitted',
+    accepted_at:null, arrived_at:null, received_at:null, priced_at:null, paid_at:null,
+    items: [], receipt: null, settle: null, payment: null, disputes: []
+  }, o);
+  const list = [];
+
+  // 1 待受理
+  const it1 = [{id:1, sku_id:6, sku_name:'instax mini 12', spec:'标准套装', qty:2, expect_price:42000}];
+  list.push(mk({code:'SH'+t(2).slice(2,10).replace(/-/g,'')+'0001', status:'submitted', express_com:'shunfeng', express_no:'SF1234567890', created_at:t(2), note:'两箱，外观完好', items:it1}));
+
+  // 2 已核价
+  const it2 = [
+    {id:1, sku_id:1, sku_name:'爱他美卓萃', spec:'1段 800g', qty:6, expect_price:20500},
+    {id:2, sku_id:4, sku_name:'好奇金装纸尿裤', spec:'S码 84片', qty:4, expect_price:9500}
+  ];
+  const rc2 = [{report_item_id:1, real_qty:6, grade:'良', real_price:19500, deduction:0, remark:''},
+               {report_item_id:2, real_qty:4, grade:'一般', real_price:9000, deduction:1000, remark:'一包压痕'}];
+  const goods2 = 19500*6 + 9000*4, ded2 = 1000, fr2 = 1500;
+  list.push(mk({code:'SH'+t(20).slice(2,10).replace(/-/g,'')+'0002', status:'priced', express_com:'yunda', express_no:'YD9988776655',
+    created_at:t(26), accepted_at:t(25), arrived_at:t(21), received_at:t(20), priced_at:t(20), items:it2,
+    receipt:{items:rc2}, settle:{goods_amount:goods2, deduction:ded2, freight:fr2, amount:goods2-ded2+fr2}}));
+
+  // 3 已打款
+  const it3 = [{id:1, sku_id:7, sku_name:'instax mini EVO', spec:'标准套装', qty:1, expect_price:78000}];
+  const goods3 = 76000, fr3 = -1000;
+  list.push(mk({code:'SH'+t(70).slice(2,10).replace(/-/g,'')+'0003', status:'paid', express_com:'zhongtong', express_no:'7531246800',
+    created_at:t(72), accepted_at:t(71), arrived_at:t(70), received_at:t(69), priced_at:t(69), paid_at:t(68), items:it3,
+    receipt:{items:[{report_item_id:1, real_qty:1, grade:'良', real_price:76000, deduction:0, remark:''}]},
+    settle:{goods_amount:goods3, deduction:0, freight:fr3, amount:goods3+fr3},
+    payment:{code:'PAY'+t(68).slice(2,10).replace(/-/g,'')+'0001', amount:goods3+fr3, method:'微信', ref_no:'4200002187202612260011', voucher:'', paid_at:t(68)}}));
+
+  list.forEach((r, i) => r.id = i + 1);
+  return list;
+}
+
+function allReports(){ return LS.get('sh_reports', []); }
+function saveReports(v){ LS.set('sh_reports', v); }
+function mine(){ const p = curPhone(); return allReports().filter(r => !r.phone || r.phone === p); }
+
+function brief(o){
+  const total = o.items.reduce((s, it) => s + it.qty, 0);
+  return {
+    id:o.id, code:o.code, status:o.status, status_label:LABEL[o.status] || o.status,
+    express_com:o.express_com, express_com_name:EXPRESS[o.express_com] || '', express_no:o.express_no,
+    total_qty:total, created_at:o.created_at, settle_amount:o.settle ? o.settle.amount : 0
+  };
+}
+
+async function mockApi(path, opt = {}){
+  await sleep(120);
+  const method = (opt.method || 'GET').toUpperCase();
+  const [p, qs] = path.split('?');
+  const q = new URLSearchParams(qs || '');
+  let body = {};
+  if (opt.form) { opt.form.forEach((v, k) => body[k] = v); }
+  else if (opt.body) { try { body = JSON.parse(opt.body); } catch(e) { body = {}; } }
+
+  /* --- 公共 --- */
+  if (p === '/api/meta') return {express_com: EXPRESS, status_label: LABEL, flow:['submitted','accepted','in_transit','arrived','received','priced','paid']};
+
+  /* --- 账号 --- */
+  if (p === '/api/c/register') {
+    const users = LS.get('sh_users', []);
+    if (users.some(u => u.phone === body.phone)) err('这个手机号已经注册过了');
+    users.push({phone: body.phone, password: body.password, name: body.name || ('客户' + body.phone.slice(-4))});
+    LS.set('sh_users', users);
+    LS.set('sh_cur', body.phone);
+    if (!LS.get('sh_reports', null)) saveReports(seedReports(body.phone));
+    return {ok:true};
+  }
+  if (p === '/api/c/login') {
+    const users = LS.get('sh_users', []);
+    let u = users.find(x => x.phone === body.phone);
+    if (!u && body.phone === '13800000001' && body.password === '123456') {
+      u = {phone:'13800000001', password:'123456', name:'王姐'};
+      users.push(u); LS.set('sh_users', users);
+      if (!LS.get('sh_reports', null)) saveReports(seedReports(body.phone));
+    }
+    if (!u) err('账号不存在');
+    if (u.password !== body.password) err('密码不正确');
+    LS.set('sh_cur', body.phone);
+    return {ok:true};
+  }
+  if (p === '/api/c/logout') { LS.set('sh_cur', ''); return {ok:true}; }
+
+  /* --- 需要登录 --- */
+  const phone = curPhone();
+  const users = LS.get('sh_users', []);
+  const me = users.find(u => u.phone === phone);
+  if (!me) err('请先登录');
+
+  if (p === '/api/c/me') {
+    const list = mine();
+    const pending = list.filter(r => r.settle && r.status !== 'paid').reduce((s, r) => s + r.settle.amount, 0);
+    const paid = list.filter(r => r.payment).reduce((s, r) => s + r.payment.amount, 0);
+    const shipping = list.filter(r => ['submitted','accepted','in_transit'].includes(r.status)).length;
+    return {id: 1, phone: me.phone, name: me.name, payee: me.payee || null,
+            stat:{pending, paid, shipping}};
+  }
+  if (p === '/api/c/payee') { me.payee = {kind: body.kind, account_name: body.account_name, account_no: body.account_no, bank_name: body.bank_name}; LS.set('sh_users', users); return {ok:true}; }
+  if (p === '/api/c/skus') return {items: SKUS.filter(s => s.status === 'on')};
+
+  if (p === '/api/c/reports' && method === 'POST') {
+    const all = allReports();
+    if (all.some(r => r.express_no === body.express_no)) err('这个快递单号已经报过了');
+    const items = (body.items || []).map((it, i) => {
+      const s = SKUS.find(x => x.id === Number(it.sku_id)) || {};
+      return {id: i + 1, sku_id: s.id, sku_name: s.name, spec: s.spec, qty: it.qty,
+              expect_price: it.expect_price ? Math.round(it.expect_price * 100) : s.ref_price};
+    });
+    const d = new Date();
+    const code = 'SH' + stamp(d).slice(2,10).replace(/-/g,'') + pad(all.length + 1).padStart(4, '0').slice(-4);
+    const rec = {id: all.length + 1, code, phone, status:'submitted', express_com: body.express_com,
+      express_no: body.express_no, note: body.note || '', created_at: stamp(d),
+      accepted_at:null, arrived_at:null, received_at:null, priced_at:null, paid_at:null,
+      items, receipt:null, settle:null, payment:null, disputes:[]};
+    all.push(rec); saveReports(all);
+    return {ok:true, code};
+  }
+  if (p === '/api/c/reports') {
+    let list = mine();
+    const st = q.get('status');
+    if (st === 'doing') list = list.filter(r => !['paid','rejected','cancelled'].includes(r.status));
+    if (st === 'done') list = list.filter(r => ['paid','rejected','cancelled'].includes(r.status));
+    return {items: list.map(brief).sort((a, b) => b.id - a.id)};
+  }
+  const m = p.match(/^\/api\/c\/reports\/(\d+)(?:\/(cancel|dispute))?$/);
+  if (m) {
+    const id = Number(m[1]);
+    const all = allReports();
+    const r = all.find(x => x.id === id);
+    if (!r) err('报单不存在');
+    if (m[2] === 'cancel') {
+      if (!['submitted','accepted'].includes(r.status)) err('当前状态不能取消');
+      r.status = 'cancelled'; saveReports(all); return {ok:true};
+    }
+    if (m[2] === 'dispute') {
+      r.disputes = r.disputes || [];
+      r.disputes.unshift({reason: body.reason || '有异议'});
+      r.status = 'disputed'; saveReports(all); return {ok:true};
+    }
+    return Object.assign({}, r, {status_label: LABEL[r.status] || r.status,
+      express_com_name: EXPRESS[r.express_com] || '', disputes: r.disputes || []});
+  }
+  if (p === '/api/c/bills') {
+    const list = mine();
+    const pending = list.filter(r => r.settle && !r.payment).reduce((s, r) => s + r.settle.amount, 0);
+    const paid = list.filter(r => r.payment).reduce((s, r) => s + r.payment.amount, 0);
+    const items = list.filter(r => r.settle || r.payment).map(r => ({
+      code: r.code, status_label: LABEL[r.status] || r.status,
+      amount: r.payment ? r.payment.amount : (r.settle ? r.settle.amount : 0),
+      ref_no: r.payment ? r.payment.ref_no : ''
+    }));
+    return {pending, paid, items};
+  }
+  err('接口不存在：' + p);
+}
+
+
+/* ================= 登录 ================= */
+let mode = 'login';
+$('#aSwitch').onclick = () => {
+  mode = mode === 'login' ? 'register' : 'login';
+  $('#nameField').style.display = mode === 'register' ? 'block' : 'none';
+  $('#aSubmit').textContent = mode === 'register' ? '注册并登录' : '登录';
+  $('#aSwitchText').textContent = mode === 'register' ? '已有账号？' : '还没有账号？';
+  $('#aSwitch').textContent = mode === 'register' ? '去登录' : '立即注册';
+};
+$('#aSubmit').onclick = async () => {
+  const phone = $('#aPhone').value.trim(), password = $('#aPwd').value;
+  if (!/^1[3-9]\d{9}$/.test(phone)) return toast('请输入正确的手机号');
+  if (password.length < 6) return toast('密码至少 6 位');
+  try {
+    if (mode === 'register') {
+      await api('/api/c/register', {method: 'POST', body: JSON.stringify({phone, password, name: $('#aName').value.trim()})});
+    } else {
+      await api('/api/c/login', {method: 'POST', body: JSON.stringify({phone, password})});
+    }
+    await boot();
+  } catch (e) { toast(e.message); }
+};
+
+/* ================= 启动 ================= */
+async function boot(){
+  try {
+    state.me = await api('/api/c/me');
+  } catch (e) { return; }
+  $('#authView').classList.add('hide');
+  $('#mainView').classList.remove('hide');
+  $('#mName').textContent = state.me.name;
+  $('#mPhone').textContent = state.me.phone.slice(0,3) + '****' + state.me.phone.slice(7);
+  $('#mPending').textContent = money(state.me.stat.pending);
+  $('#mPaid').textContent = money(state.me.stat.paid);
+  $('#mShipping').textContent = state.me.stat.shipping || 0;
+  const meta = await api('/api/meta');
+  state.com = meta.express_com;
+  const sk = await api('/api/c/skus');
+  state.skus = sk.items;
+  renderPrice();
+  renderPayee();
+  buildExpCom();
+  if (!state.items.length) addItemRow();
+  loadOrders();
+  loadBills();
+}
+
+/* ================= Tab 切换 ================= */
+document.querySelectorAll('.tabs button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('.page').forEach(p => p.classList.add('hide'));
+    $('#tab-' + b.dataset.t).classList.remove('hide');
+    if (b.dataset.t === 'me') { loadBills(); renderPayee(); }
+    window.scrollTo({top: 0});
+  };
+});
+
+/* ================= 报价 ================= */
+function renderPrice(){
+  $('#priceDate').textContent = new Date().toLocaleDateString('zh-CN') + ' 更新';
+  const cats = {};
+  state.skus.forEach(s => (cats[s.cat] = cats[s.cat] || []).push(s));
+  $('#priceList').innerHTML = Object.entries(cats).map(([cat, list]) => `
+    <div class="price-cat">
+      <h4>${cat}</h4>
+      <div class="card">
+        ${list.map(s => `
+          <div class="price-row">
+            <div><div class="nm">${s.name}</div><div class="sp">${s.spec}</div></div>
+            <div class="pr">${money(s.ref_price)}<small>/${s.unit}</small></div>
+          </div>`).join('')}
+      </div>
+    </div>`).join('');
+}
+
+/* ================= 报单 ================= */
+function buildExpCom(){
+  $('#expCom').innerHTML = '<option value="">请选择快递公司</option>' +
+    Object.entries(state.com).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+}
+
+function skuOptions(selected){
+  const cats = {};
+  state.skus.forEach(s => (cats[s.cat] = cats[s.cat] || []).push(s));
+  return Object.entries(cats).map(([cat, list]) =>
+    `<optgroup label="${cat}">` + list.map(s =>
+      `<option value="${s.id}" ${selected === s.id ? 'selected' : ''}>${s.name} ${s.spec}</option>`).join('') + '</optgroup>'
+  ).join('');
+}
+
+function addItemRow(skuId){
+  state.items.push({sku_id: skuId || (state.skus[0] && state.skus[0].id), qty: 1, price: ''});
+  renderItems();
+}
+function renderItems(){
+  $('#itemsWrap').innerHTML = state.items.map((it, i) => {
+    const sku = state.skus.find(s => s.id === Number(it.sku_id)) || state.skus[0] || {};
+    return `
+    <div class="item-box" data-i="${i}">
+      <div class="hd"><span>货物 ${i + 1}</span>
+        ${state.items.length > 1 ? `<button class="btn sm danger" data-del="${i}">删除</button>` : ''}</div>
+      <div class="field" style="margin-bottom:8px">
+        <select data-f="sku_id" data-i="${i}">${skuOptions(Number(it.sku_id))}</select>
+      </div>
+      <div class="grid2">
+        <div><label style="font-size:12px;color:var(--sub)">数量</label>
+          <input data-f="qty" data-i="${i}" type="number" min="1" value="${it.qty}" inputmode="numeric"></div>
+        <div><label style="font-size:12px;color:var(--sub)">单价（选填）</label>
+          <input data-f="price" data-i="${i}" type="number" step="0.01" placeholder="${money2(sku.ref_price)}" inputmode="decimal"></div>
+      </div>
+    </div>`;
+  }).join('');
+  $('#preview').textContent = money(previewAmount());
+}
+function previewAmount(){
+  return state.items.reduce((sum, it) => {
+    const sku = state.skus.find(s => s.id === Number(it.sku_id)) || {};
+    const p = it.price ? Math.round(parseFloat(it.price) * 100) : (sku.ref_price || 0);
+    return sum + p * (parseInt(it.qty) || 0);
+  }, 0);
+}
+$('#itemsWrap').addEventListener('input', e => {
+  const i = e.target.dataset.i, f = e.target.dataset.f;
+  if (i === undefined || !f) return;
+  state.items[i][f] = e.target.value;
+  if (f === 'sku_id') { state.items[i].price = ''; renderItems(); }
+  $('#preview').textContent = money(previewAmount());
+});
+$('#itemsWrap').addEventListener('change', e => {
+  if (e.target.dataset.f === 'sku_id') {
+    state.items[e.target.dataset.i].sku_id = Number(e.target.value);
+    renderItems();
+  }
+});
+$('#itemsWrap').addEventListener('click', e => {
+  const del = e.target.dataset.del;
+  if (del !== undefined) { state.items.splice(Number(del), 1); renderItems(); }
+});
+$('#addItem').onclick = () => addItemRow();
+
+$('#submitReport').onclick = async () => {
+  const express_no = $('#expNo').value.trim().toUpperCase();
+  const express_com = $('#expCom').value;
+  if (!express_com) return toast('请选择快递公司');
+  if (!/^[A-Z0-9]{6,32}$/.test(express_no)) return toast('快递单号格式不对，请检查');
+  const items = state.items.map(it => ({
+    sku_id: Number(it.sku_id), qty: parseInt(it.qty) || 0,
+    expect_price: it.price ? parseFloat(it.price) : 0
+  })).filter(x => x.sku_id && x.qty > 0);
+  if (!items.length) return toast('请至少填写一项货物');
+  try {
+    const r = await api('/api/c/reports', {method: 'POST', body: JSON.stringify({
+      express_com, express_no, note: $('#note').value.trim(), items
+    })});
+    toast('报单成功：' + r.code);
+    state.items = []; addItemRow();
+    $('#expNo').value = ''; $('#note').value = '';
+    $('#preview').textContent = '¥0.00';
+    document.querySelector('.tabs button[data-t="orders"]').click();
+    state.me = await api('/api/c/me');
+    $('#mShipping').textContent = state.me.stat.shipping || 0;
+    loadOrders();
+  } catch (e) { toast(e.message); }
+};
+
+/* ================= 我的报单 ================= */
+$('#ordChips').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#ordChips button').forEach(x => x.classList.toggle('on', x === b));
+  state.filter = b.dataset.s; loadOrders();
+});
+
+async function loadOrders(){
+  const q = state.filter === 'all' ? '' : '?status=' + state.filter;
+  const r = await api('/api/c/reports' + q);
+  state.orders = r.items;
+  $('#ordList').innerHTML = r.items.length ? r.items.map(o => `
+    <div class="ord" data-id="${o.id}">
+      <div class="r1">
+        <span class="code">${o.code}</span>
+        <span class="badge ${badgeCls(o.status)}">${o.status_label}</span>
+      </div>
+      <div class="r2">${o.express_com_name || '快递'} ${o.express_no}</div>
+      <div class="r3">
+        <span>${o.total_qty} 件 · ${o.created_at.slice(5, 16)}</span>
+        <span class="amt">${o.settle_amount ? money(o.settle_amount) : '待核价'}</span>
+      </div>
+    </div>`).join('') : '<div class="empty">还没有报单，去「报单」寄货并登记吧</div>';
+  document.querySelectorAll('.ord').forEach(el => el.onclick = () => openSheet(el.dataset.id));
+}
+
+/* ================= 详情 ================= */
+const FLOW = [
+  ['submitted', '提交报单', 'created_at'],
+  ['accepted', '已受理', 'accepted_at'],
+  ['in_transit', '在途', null],
+  ['arrived', '已签收待收货', 'arrived_at'],
+  ['received', '已收货', 'received_at'],
+  ['priced', '已核价', 'priced_at'],
+  ['paid', '已打款', 'paid_at'],
+];
+async function openSheet(id){
+  const d = await api('/api/c/reports/' + id);
+  const idx = FLOW.findIndex(f => f[0] === d.status);
+  const timeline = FLOW.map((f, i) => {
+    const done = d.status === 'paid' ? true : (idx >= i && idx >= 0);
+    const t = f[2] && d[f[2]] ? d[f[2]].slice(5, 16) : (done ? '' : '—');
+    return `<div class="${done ? 'done' : ''}"><div class="t">${f[1]}</div><div class="s">${t}</div></div>`;
+  }).join('');
+
+  const items = d.items.map(it => {
+    const ri = (d.receipt && d.receipt.items || []).find(x => x.report_item_id === it.id);
+    return `<div class="rowline">
+      <span>${it.sku_name} ${it.spec}<br><span style="color:var(--sub);font-size:12px">报 ${it.qty} 件 × ${money2(it.expect_price)}</span></span>
+      <span style="text-align:right">${ri ? `实收 ${ri.real_qty} 件<br><span style="color:var(--sub);font-size:12px">${money2(ri.real_price)} · ${ri.grade}${ri.deduction ? ' · 扣' + money2(ri.deduction) : ''}</span>` : '<span style="color:var(--sub)">待收货</span>'}</span>
+    </div>`;
+  }).join('');
+
+  const settle = d.settle;
+  const extra = settle ? `
+    <div class="sec"><div class="sec-title"><h3>核价明细</h3></div><div class="card">
+      <div class="kv"><span>货款</span><b>${money(settle.goods_amount)}</b></div>
+      <div class="kv"><span>扣款</span><b>-${money(settle.deduction)}</b></div>
+      <div class="kv"><span>运费</span><b>${settle.freight >= 0 ? '+' : '-'}${money(Math.abs(settle.freight))}</b></div>
+      <div class="kv"><span>应打款</span><b style="color:var(--primary);font-size:17px">${money(settle.amount)}</b></div>
+    </div></div>` : '';
+
+  const pay = d.payment ? `
+    <div class="sec"><div class="sec-title"><h3>打款凭证</h3></div><div class="card">
+      <div class="kv"><span>打款单号</span><b>${d.payment.code}</b></div>
+      <div class="kv"><span>金额</span><b>${money(d.payment.amount)}</b></div>
+      <div class="kv"><span>流水号</span><b>${d.payment.ref_no || '—'}</b></div>
+      <div class="kv"><span>时间</span><b>${d.payment.paid_at.slice(0, 16)}</b></div>
+      ${d.payment.voucher ? `<img src="${d.payment.voucher}" style="width:100%;border-radius:10px;margin-top:10px">` : ''}
+    </div></div>` : '';
+
+  const dis = d.disputes && d.disputes.length ? `
+    <div class="sec"><div class="card" style="background:#fffbeb">
+      <div style="font-size:13px;color:#92400e">已提交争议：${d.disputes[0].reason}<br>客服会尽快联系你</div>
+    </div></div>` : '';
+
+  const acts = `
+    <div class="sec" style="display:flex;gap:10px">
+      ${['submitted', 'accepted'].includes(d.status) ? '<button class="btn line" id="actCancel">取消报单</button>' : ''}
+      ${['received', 'priced'].includes(d.status) ? '<button class="btn line" id="actDispute">有问题？申请复核</button>' : ''}
+    </div>`;
+
+  $('#sheetBody').innerHTML = `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <b style="font-size:17px">${d.code}</b>
+        <span class="badge ${badgeCls(d.status)}">${d.status_label}</span>
+      </div>
+      <div class="kv"><span>快递</span><b>${state.com[d.express_com] || '—'} ${d.express_no}</b></div>
+      <div class="kv"><span>提交时间</span><b>${d.created_at.slice(0, 16)}</b></div>
+      ${d.note ? `<div class="kv"><span>备注</span><b style="max-width:60%;text-align:right">${d.note}</b></div>` : ''}
+    </div>
+    <div class="sec"><div class="sec-title"><h3>进度</h3></div><div class="card"><div class="tl">${timeline}</div></div></div>
+    <div class="sec"><div class="sec-title"><h3>货物明细</h3></div><div class="card">${items}</div></div>
+    ${extra}${pay}${dis}${acts}
+  `;
+  $('#sheet').classList.add('on');
+  const c = $('#actCancel');
+  if (c) c.onclick = async () => {
+    try { await api(`/api/c/reports/${id}/cancel`, {method: 'POST'}); toast('已取消'); $('#sheet').classList.remove('on'); loadOrders(); }
+    catch (e) { toast(e.message); }
+  };
+  const ds = $('#actDispute');
+  if (ds) ds.onclick = async () => {
+    const reason = prompt('请说明问题（例如：实收数量不符 / 成色判定有异议）');
+    if (!reason) return;
+    const fd = new FormData(); fd.append('reason', reason);
+    try {
+      await apiForm(`/api/c/reports/${id}/dispute`, fd);
+      toast('已提交，客服会联系你'); $('#sheet').classList.remove('on'); loadOrders();
+    } catch (e) { toast(e.message); }
+  };
+}
+$('#sheetBack').onclick = () => { $('#sheet').classList.remove('on'); loadOrders(); };
+
+/* ================= 我的 ================= */
+function renderPayee(){
+  const p = state.me && state.me.payee;
+  $('#payeeNow').textContent = p
+    ? `当前收款：${p.kind === 'alipay' ? '支付宝' : '银行卡'} · ${p.account_name} · ${p.account_no.replace(/^(.{3}).*(.{4})$/, '$1****$2')}`
+    : '尚未填写收款账户，打款前请补全';
+  if (p) {
+    $('#pKind').value = p.kind; $('#pName').value = p.account_name;
+    $('#pNo').value = p.account_no; $('#pBank').value = p.bank_name || '';
+    $('#bankField').style.display = p.kind === 'bank' ? 'block' : 'none';
+  }
+}
+$('#pKind').onchange = () => { $('#bankField').style.display = $('#pKind').value === 'bank' ? 'block' : 'none'; };
+$('#savePayee').onclick = async () => {
+  try {
+    await api('/api/c/payee', {method: 'POST', body: JSON.stringify({
+      kind: $('#pKind').value, account_name: $('#pName').value.trim(),
+      account_no: $('#pNo').value.trim(), bank_name: $('#pBank').value.trim()
+    })});
+    state.me = await api('/api/c/me'); renderPayee(); toast('已保存');
+  } catch (e) { toast(e.message); }
+};
+
+async function loadBills(){
+  const b = await api('/api/c/bills');
+  $('#billBox').innerHTML = `
+    <div class="kv"><span>待打款</span><b style="color:var(--warn)">${money(b.pending)}</b></div>
+    <div class="kv"><span>已打款</span><b style="color:var(--ok)">${money(b.paid)}</b></div>
+    <div style="margin-top:10px;max-height:280px;overflow:auto">
+      ${b.items.length ? b.items.map(x => `<div class="rowline">
+        <span>${x.code}<br><span style="font-size:12px;color:var(--sub)">${x.status_label}${x.ref_no ? ' · ' + x.ref_no : ''}</span></span>
+        <b>${x.amount ? money(x.amount) : '—'}</b></div>`).join('') : '<div class="empty">暂无对账记录</div>'}
+    </div>`;
+}
+$('#logout').onclick = async () => { await api('/api/c/logout', {method: 'POST'}); location.reload(); };
+
+/* ================= 启动 ================= */
+(async () => {
+  try {
+    const r = await fetch('/healthz', {cache: 'no-store'});
+    if (r.ok) MODE = 'live';
+  } catch (e) {}
+  if (MODE === 'local') setTimeout(() => toast('演示模式：数据只存在这台设备'), 600);
+  boot();
+})();
+</script>
+</body>
+</html>
