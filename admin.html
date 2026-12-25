@@ -386,6 +386,8 @@ const S = { view: 'work', status: 'all', kw: '', page: 1, size: 20, total: 0, li
       if (me.status === 'frozen') fail('账号已被冻结，暂时不能报单，请联系收货方');
       const all = reports();
       if (all.some(r => r.express_no === body.express_no)) fail('这个快递单号已经报过了');
+      if ((body.items || []).some(it => Number(it.expect_price) < 0)) fail('预期单价不能为负');
+      if ((body.items || []).some(it => !(Number(it.qty) > 0))) fail('数量必须大于 0');
       const items = (body.items || []).map((it, i) => {
         const s = skus().find(x => x.id === Number(it.sku_id)) || {};
         return { id: i + 1, sku_id: s.id, sku_name: s.name, spec: s.spec, qty: it.qty, expect_price: it.expect_price ? Math.round(it.expect_price * 100) : s.ref_price };
@@ -428,8 +430,13 @@ const S = { view: 'work', status: 'all', kw: '', page: 1, size: 20, total: 0, li
         return { ok: true };
       }
       if (m[2] === 'dispute') {
-        r.disputes.unshift({ reason: body.reason || '有异议', created_at: stamp() });
-        r.status = 'disputed'; saveReports(all); addLog(me.name, '提交争议', r.code, body.reason || '');
+        const reason = String(body.reason || '').trim();
+        if (r.status === 'disputed') fail('该报单已在争议处理中，请等待客服回复');
+        if (!['arrived', 'received', 'priced', 'paid'].includes(r.status)) fail('当前状态不能提争议，如有问题请联系客服');
+        if (!reason) fail('请填写争议原因');
+        r.prev_status = r.status;
+        r.disputes.unshift({ reason, reply: '', status: 'open', created_at: stamp() });
+        r.status = 'disputed'; saveReports(all); addLog(me.name, '提交争议', r.code, reason);
         return { ok: true };
       }
       return reportView(r);
@@ -512,7 +519,7 @@ const S = { view: 'work', status: 'all', kw: '', page: 1, size: 20, total: 0, li
       return { items, total: list.length, page, size };
     }
 
-    const dm = p.match(/^\/api\/a\/reports\/(\d+)(?:\/(accept|reject|receive|price|pay|track))?$/);
+    const dm = p.match(/^\/api\/a\/reports\/(\d+)(?:\/(accept|reject|receive|price|pay|track|dispute-resolve))?$/);
     if (dm) {
       const id = Number(dm[1]); const all = reports(); const r = all.find(x => x.id === id);
       if (!r) fail('报单不存在');
@@ -531,7 +538,19 @@ const S = { view: 'work', status: 'all', kw: '', page: 1, size: 20, total: 0, li
       }
       if (act === 'receive') {
         if (!['accepted', 'in_transit', 'arrived', 'received'].includes(r.status)) fail('当前状态不能收货');
-        const items = (body.items || []).map(x => ({
+        const raw = body.items || [];
+        const gotIds = raw.map(x => Number(x.report_item_id));
+        if (gotIds.length !== new Set(gotIds).size) fail('同一项明细重复登记，请检查');
+        const miss = (r.items || []).filter(x => !gotIds.includes(x.id));
+        if (miss.length) fail(`还有 ${miss.length} 项明细没有登记实收数量，会导致核价漏算，请补全`);
+        raw.forEach(x => {
+          const ri = (r.items || []).find(y => y.id === Number(x.report_item_id));
+          if (!ri) fail('明细不属于该报单');
+          if (Number(x.real_qty) > ri.qty * 2) fail(`实收数量 ${x.real_qty} 件超过报单数量 ${ri.qty} 件的 2 倍，请核对是否多打了一位`);
+          if (Number(x.deduction) < 0) fail('扣款不能为负');
+          if (Number(x.real_price) < 0) fail('实收单价不能为负');
+        });
+        const items = raw.map(x => ({
           report_item_id: Number(x.report_item_id), real_qty: Number(x.real_qty) || 0,
           grade: x.grade || '良', real_price: Math.round((Number(x.real_price) || 0) * 100),
           deduction: Math.round((Number(x.deduction) || 0) * 100), remark: x.remark || ''
@@ -539,6 +558,15 @@ const S = { view: 'work', status: 'all', kw: '', page: 1, size: 20, total: 0, li
         r.receipt = { note: body.note || '', photo: body.photo || '', created_at: stamp(), items };
         r.status = 'received'; r.received_at = stamp();
         saveReports(all); addLog('admin', '收货登记', r.code, items.length + ' 项'); return { ok: true };
+      }
+      if (act === 'dispute-resolve') {
+        if (r.status !== 'disputed') fail('该报单当前不是争议状态');
+        const back = ['arrived', 'received', 'priced', 'paid'].includes(body.restore) ? body.restore : (r.prev_status || 'priced');
+        (r.disputes || []).forEach(d => { if ((d.status || 'open') === 'open') { d.status = 'closed'; d.reply = body.reply || ''; d.closed_at = stamp(); } });
+        r.status = ['arrived', 'received', 'priced', 'paid'].includes(back) ? back : 'priced';
+        r.prev_status = '';
+        saveReports(all); addLog('admin', '处理争议', r.code, '还原为 ' + (LABEL[r.status] || r.status));
+        return { ok: true, status: r.status, status_label: LABEL[r.status] };
       }
       if (act === 'price') {
         if (!['received', 'priced'].includes(r.status)) fail('请先做收货登记');
@@ -848,6 +876,20 @@ async function openDrawer(id){
     </div>`;
   }
 
+  if (st === 'disputed') {
+    body += `<div class="panel"><h4>处理争议</h4>
+      <div class="muted" style="font-size:12.5px;margin-bottom:10px">沟通好后在下面写答复（客户能看到），并选这张单回到哪个状态 —— 不处理的话它会一直卡在「争议中」。</div>
+      <div class="rform" style="grid-template-columns:1fr">
+        <div><label>答复客户</label><textarea id="dsReply" rows="3" style="width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px" placeholder="例如：已核对，实际少 2 件，按 0 件重算并补打款"></textarea></div>
+        <div><label>还原到</label><select id="dsRestore">
+          <option value="priced">已核价（接着打款）</option>
+          <option value="received">已收货（重新核价）</option>
+          <option value="paid">已打款（已补款）</option>
+          <option value="arrived">已签收待收货</option></select></div>
+      </div>
+      <div class="foot-btns"><button class="btn ok" id="btnResolve">确认处理并关闭争议</button></div></div>`;
+  }
+
   // 物流轨迹
   if (d.tracks && d.tracks.length) {
     body += `<div class="panel"><h4>物流轨迹</h4>
@@ -904,6 +946,8 @@ function bindDrawerActions(d){
     const items = readItems();
     if (!items.length) return toast('没有可提交的明细');
     if (items.some(i => i.real_qty < 0)) return toast('实收数量不能为负');
+    const missN = (d.items || []).length - items.length;
+    if (missN > 0) return toast(`还有 ${missN} 项明细没填实收数量，会导致核价漏算`);
     try {
       let photo = d.receipt ? d.receipt.photo : '';
       const fi = $('#rcPhoto'); if (fi) photo = (await upload(fi)) || photo;
@@ -941,6 +985,15 @@ function bindDrawerActions(d){
     const fd = new FormData(); fd.append('state', '已签收'); fd.append('context', '管理员手工标记签收');
     await apiForm(`/api/a/reports/${d.id}/track`, fd);
     toast('已标记签收'); await openDrawer(d.id); loadSummary(); loadList();
+  };
+
+  if ($('#btnResolve')) $('#btnResolve').onclick = async () => {
+    try {
+      await api(`/api/a/reports/${d.id}/dispute-resolve`, {method: 'POST', body: JSON.stringify({
+        reply: ($('#dsReply').value || '').trim(), restore: $('#dsRestore').value
+      })});
+      toast('已处理，这张单回到正常流程了'); await openDrawer(d.id); loadSummary(); loadList();
+    } catch (e) { toast(e.message); }
   };
 
   if ($('#btnPay')) $('#btnPay').onclick = async () => {
