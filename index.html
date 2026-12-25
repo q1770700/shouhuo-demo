@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f172a">
 <title>收货报单 · 报单端</title>
-
+<link rel="manifest" href="/c/manifest.webmanifest">
 <style>
   :root{
     --bg:#f2f4f8; --card:#fff; --text:#0f172a; --sub:#6b7280; --line:#e8ebf1;
@@ -136,14 +136,6 @@
   .toast.on{opacity:1}
   .payee-tip{background:#fffbeb;border:1px solid #fde68a;color:#92400e;padding:10px 12px;border-radius:10px;font-size:12.5px;line-height:1.5}
 </style>
-<meta name="theme-color" content="#0f172a">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="报单">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="manifest" href="manifest.webmanifest">
-<script>if('serviceWorker' in navigator && location.protocol==='https:'){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}</script>
 </head>
 <body>
 
@@ -247,7 +239,7 @@
         <div class="card" id="billBox"></div>
       </div>
       <div class="sec" style="margin-bottom:20px">
-        <a class="btn line" href="admin.html" style="display:block;text-align:center;text-decoration:none;box-sizing:border-box">我是收货方 · 进管理端</a>
+        <a class="btn line" href="管理端.html" style="display:block;text-align:center;text-decoration:none;box-sizing:border-box">我是收货方 · 进管理端</a>
         <button class="btn line" id="logout" style="margin-top:10px">退出登录</button>
       </div>
     </section>
@@ -468,7 +460,7 @@ const state = { me: null, skus: [], com: {}, orders: [], filter: 'all', items: [
       const list = reports().filter(r => r.phone === phone);
       const pending = list.filter(r => r.settle && !r.payment).reduce((s, r) => s + r.settle.amount, 0);
       const paid = list.filter(r => r.payment).reduce((s, r) => s + r.payment.amount, 0);
-      const shipping = list.filter(r => ['submitted', 'accepted', 'in_transit'].includes(r.status)).length;
+      const shipping = list.filter(r => ['submitted', 'accepted', 'in_transit', 'arrived'].includes(r.status)).length;
       return { id: 1, phone: me.phone, name: me.name, payee: me.payee || null, stat: { pending, paid, shipping } };
     }
     if (p === '/api/c/payee') {
@@ -479,14 +471,20 @@ const state = { me: null, skus: [], com: {}, orders: [], filter: 'all', items: [
     if (p === '/api/c/skus') return { items: skus().filter(s => s.status === 'on').sort((a, b) => a.sort - b.sort) };
 
     if (p === '/api/c/reports' && method === 'POST') {
+      if (me.status === 'frozen') fail('账号已被冻结，暂时不能报单，请联系收货方');
       const all = reports();
       if (all.some(r => r.express_no === body.express_no)) fail('这个快递单号已经报过了');
       const items = (body.items || []).map((it, i) => {
         const s = skus().find(x => x.id === Number(it.sku_id)) || {};
         return { id: i + 1, sku_id: s.id, sku_name: s.name, spec: s.spec, qty: it.qty, expect_price: it.expect_price ? Math.round(it.expect_price * 100) : s.ref_price };
       });
-      const seq = all.filter(r => r.code.indexOf('SH' + day()) === 0).length + 1;
-      const code = 'SH' + day() + String(seq).padStart(4, '0');
+      const head = 'SH' + day();
+      let maxSeq = 0;
+      all.filter(r => r.code.indexOf(head) === 0).forEach(r => {
+        const t = r.code.slice(head.length);
+        if (/^[0-9]+$/.test(t)) maxSeq = Math.max(maxSeq, parseInt(t, 10));
+      });
+      const code = head + String(maxSeq + 1).padStart(4, '0');
       const rec = {
         id: (all.reduce((m, r) => Math.max(m, r.id), 0) + 1), code, phone,
         customer_name: me.name, customer_phone: me.phone,
@@ -501,9 +499,12 @@ const state = { me: null, skus: [], com: {}, orders: [], filter: 'all', items: [
     if (p === '/api/c/reports') {
       let list = reports().filter(r => r.phone === phone);
       const st = q.get('status');
-      if (st === 'doing') list = list.filter(r => !['paid', 'rejected', 'cancelled'].includes(r.status));
-      if (st === 'done') list = list.filter(r => ['paid', 'rejected', 'cancelled'].includes(r.status));
-      return { items: list.map(reportView).sort((a, b) => b.id - a.id) };
+      if (st === 'doing') list = list.filter(r => ['submitted', 'accepted', 'in_transit', 'arrived', 'received', 'priced'].includes(r.status));
+      if (st === 'done') list = list.filter(r => ['paid', 'rejected', 'cancelled', 'disputed'].includes(r.status));
+      list = list.sort((a, b) => b.id - a.id);
+      const size = Math.max(1, Number(q.get('size') || 30));
+      const page = Math.max(1, Number(q.get('page') || 1));
+      return { items: list.slice((page - 1) * size, page * size).map(reportView), total: list.length, page, size };
     }
     const m = p.match(/^\/api\/c\/reports\/(\d+)(?:\/(cancel|dispute))?$/);
     if (m) {
@@ -642,6 +643,7 @@ const state = { me: null, skus: [], com: {}, orders: [], filter: 'all', items: [
       }
       if (act === 'pay') {
         if (r.status !== 'priced') fail('当前状态不能打款');
+        if (!String(body.ref_no || '').trim()) fail('请填写转账流水号，便于日后对账');
         const pc = 'PAY' + day() + String(all.filter(x => x.payment).length + 1).padStart(4, '0');
         r.payment = { code: pc, amount: r.settle.amount, method: body.method || '微信', ref_no: body.ref_no || '', voucher: body.voucher || '', paid_at: stamp() };
         r.status = 'paid'; r.paid_at = r.payment.paid_at;
@@ -888,11 +890,11 @@ $('#ordChips').addEventListener('click', e => {
   state.filter = b.dataset.s; loadOrders();
 });
 
-async function loadOrders(){
-  const q = state.filter === 'all' ? '' : '?status=' + state.filter;
-  const r = await api('/api/c/reports' + q);
-  state.orders = r.items;
-  $('#ordList').innerHTML = r.items.length ? r.items.map(o => `
+const PAGE_SIZE = 30;
+state.page = 1; state.hasMore = false; state.loadingMore = false;
+
+function orderCard(o){
+  return `
     <div class="ord" data-id="${o.id}">
       <div class="r1">
         <span class="code">${o.code}</span>
@@ -903,8 +905,31 @@ async function loadOrders(){
         <span>${o.total_qty} 件 · ${o.created_at.slice(5, 16)}</span>
         <span class="amt">${o.settle_amount ? money(o.settle_amount) : '待核价'}</span>
       </div>
-    </div>`).join('') : '<div class="empty">还没有报单，去「报单」寄货并登记吧</div>';
+    </div>`;
+}
+
+async function loadOrders(reset = true){
+  if (reset) { state.page = 1; state.orders = []; }
+  const qs = [];
+  if (state.filter !== 'all') qs.push('status=' + state.filter);
+  qs.push('page=' + state.page, 'size=' + PAGE_SIZE);
+  const r = await api('/api/c/reports?' + qs.join('&'));
+  state.orders = reset ? r.items : state.orders.concat(r.items);
+  const total = r.total === undefined ? r.items.length : r.total;
+  state.hasMore = state.orders.length < total;
+  const list = $('#ordList');
+  list.innerHTML = state.orders.length
+    ? state.orders.map(orderCard).join('') + (state.hasMore
+        ? `<button class="btn line" id="moreBtn" style="margin:14px 0">加载更多（已显示 ${state.orders.length} / ${total}）</button>`
+        : (total > PAGE_SIZE ? `<div class="empty" style="padding:14px 0">已全部加载 · 共 ${total} 单</div>` : ''))
+    : '<div class="empty">还没有报单，去「报单」寄货并登记吧</div>';
   document.querySelectorAll('.ord').forEach(el => el.onclick = () => openSheet(el.dataset.id));
+  const more = document.getElementById('moreBtn');
+  if (more) more.onclick = async () => {
+    if (state.loadingMore) return;
+    state.loadingMore = true; state.page += 1;
+    try { await loadOrders(false); } finally { state.loadingMore = false; }
+  };
 }
 
 /* ================= 详情 ================= */
