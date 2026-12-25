@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f172a">
 <title>收货报单 · 报单端</title>
-<link rel="manifest" href="/c/manifest.webmanifest">
+
 <style>
   :root{
     --bg:#f2f4f8; --card:#fff; --text:#0f172a; --sub:#6b7280; --line:#e8ebf1;
@@ -136,6 +136,13 @@
   .toast.on{opacity:1}
   .payee-tip{background:#fffbeb;border:1px solid #fde68a;color:#92400e;padding:10px 12px;border-radius:10px;font-size:12.5px;line-height:1.5}
 </style>
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="报单">
+<link rel="manifest" href="manifest.webmanifest">
+<script>if('serviceWorker' in navigator && location.protocol==='https:'){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}</script>
 </head>
 <body>
 
