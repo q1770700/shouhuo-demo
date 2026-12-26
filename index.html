@@ -353,6 +353,7 @@ const state = { me: null, skus: [], com: {}, orders: [], filter: 'all', items: [
       payee_info: payeeText(r.phone),
       status_label: LABEL[r.status] || r.status,
       express_com_name: EXPRESS[r.express_com] || '',
+      express_no: String(r.express_no || '').split('#V')[0],
       total_qty: r.items.reduce((s, i) => s + i.qty, 0),
       expect_amount: r.items.reduce((s, i) => s + i.qty * i.expect_price, 0),
       amount: r.settle ? r.settle.amount : 0,
@@ -514,7 +515,9 @@ const state = { me: null, skus: [], com: {}, orders: [], filter: 'all', items: [
       if (!r) fail('报单不存在');
       if (m[2] === 'cancel') {
         if (!['submitted', 'accepted'].includes(r.status)) fail('当前状态不能取消');
-        r.status = 'cancelled'; saveReports(all); addLog(me.name, '取消报单', r.code, '');
+        r.status = 'cancelled';
+        r.express_no = /#V/.test(r.express_no) ? r.express_no : r.express_no + '#V' + r.id;
+        saveReports(all); addLog(me.name, '取消报单', r.code, '');
         return { ok: true };
       }
       if (m[2] === 'dispute') {
@@ -578,7 +581,7 @@ const state = { me: null, skus: [], com: {}, orders: [], filter: 'all', items: [
         customers: users().length,
         todo_accept: cnt('submitted'),
         todo_receive: cnt('arrived'),
-        todo_price: cnt('received'), todo_pay: cnt('priced')
+        todo_price: cnt('received'), todo_pay: cnt('priced'), todo_dispute: cnt('disputed')
       };
     }
 
@@ -589,6 +592,7 @@ const state = { me: null, skus: [], com: {}, orders: [], filter: 'all', items: [
       else if (st === 'todo_receive') list = list.filter(r => ['arrived', 'accepted', 'in_transit'].includes(r.status));
       else if (st === 'todo_price') list = list.filter(r => r.status === 'received');
       else if (st === 'todo_pay') list = list.filter(r => r.status === 'priced');
+      else if (st === 'disputed') list = list.filter(r => r.status === 'disputed');
       else if (st !== 'all') list = list.filter(r => r.status === st);
       const kw = (q.get('kw') || '').trim();
       if (kw) list = list.filter(r => (r.code + r.express_no + r.customer_name + r.customer_phone).indexOf(kw) >= 0);
@@ -622,6 +626,7 @@ const state = { me: null, skus: [], com: {}, orders: [], filter: 'all', items: [
       if (act === 'reject') {
         if (!['submitted', 'accepted', 'in_transit', 'arrived'].includes(r.status)) fail('当前状态不能拒收');
         r.status = 'rejected'; r.reject_reason = body.reason || '';
+        r.express_no = /#V/.test(r.express_no) ? r.express_no : r.express_no + '#V' + r.id;
         saveReports(all); addLog('admin', '拒收', r.code, body.reason || ''); return { ok: true };
       }
       if (act === 'receive') {
