@@ -267,7 +267,7 @@ function escDeep(o) {
   return o;
 }
 
-const api = async (path, opt = {}) => escDeep(MODE === 'local' ? MiniDB.clientApi(path, opt) : await realApi(path, opt));
+const api = async (path, opt = {}) => escDeep(await (MODE === 'local' ? MiniDB.clientApi(path, opt) : realApi(path, opt)));
 const apiForm = async (path, fd) => {
   if (MODE === 'local') return MiniDB.clientApi(path, {method: 'POST', form: fd});
   const r = await fetch(path, {method: 'POST', body: fd, credentials: 'same-origin'});

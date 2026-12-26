@@ -58,7 +58,7 @@
   .kpi{background:#fff;border-radius:12px;padding:14px 16px;border:1px solid var(--line)}
   .kpi span{font-size:12.5px;color:var(--sub)}
   .kpi b{display:block;font-size:23px;margin-top:6px;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
-  .kpi.warn b{color:var(--warn)} .kpi.ok b{color:var(--ok)} .kpi.p b{color:var(--primary)}
+  .kpi.bad b{color:#dc2626} .kpi.warn b{color:var(--warn)} .kpi.ok b{color:var(--ok)} .kpi.p b{color:var(--primary)}
 
   .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
   .segs{display:flex;background:#eaeef6;border-radius:9px;padding:3px}
@@ -194,7 +194,7 @@ function escDeep(o) {
   return o;
 }
 
-const api = async (p, o = {}) => escDeep(MODE === 'local' ? MiniDB.adminApi(p, o) : await realApi(p, o));
+const api = async (p, o = {}) => escDeep(await (MODE === 'local' ? MiniDB.adminApi(p, o) : realApi(p, o)));
 const apiForm = async (p, fd) => {
   if (MODE === 'local') return MiniDB.adminApi(p, {method: 'POST', form: fd});
   const r = await fetch(p, {method: 'POST', body: fd, credentials: 'same-origin'});
@@ -471,6 +471,11 @@ const S = { view: 'work', status: 'all', kw: '', page: 1, size: 20, total: 0, li
     fail('接口不存在：' + p);
   }
 
+  function daysSince(ts) {
+    if (!ts) return 0;
+    return (Date.now() - new Date(String(ts).replace(' ', 'T')).getTime()) / 86400000;
+  }
+
   /* ---------------- 管理端 ---------------- */
   async function adminApi(path, opt = {}) {
     seed();
@@ -506,7 +511,9 @@ const S = { view: 'work', status: 'all', kw: '', page: 1, size: 20, total: 0, li
         customers: users().length,
         todo_accept: cnt('submitted'),
         todo_receive: cnt('arrived'),
-        todo_price: cnt('received'), todo_pay: cnt('priced'), todo_dispute: cnt('disputed')
+        todo_price: cnt('received'), todo_pay: cnt('priced'), todo_dispute: cnt('disputed'),
+        overdue_price: all.filter(r => r.status === 'received' && daysSince(r.received_at) >= 1).length,
+        overdue_pay: all.filter(r => r.status === 'priced' && daysSince(r.priced_at) >= 3).length
       };
     }
 
@@ -742,7 +749,9 @@ async function loadSummary(){
     <div class="kpi p"><span>待核价</span><b>${s.todo_price || 0}</b></div>
     <div class="kpi warn"><span>待打款（${money(s.pending_amount)}）</span><b>${s.todo_pay || 0}</b></div>
     <div class="kpi ok"><span>累计已打款</span><b>${money(s.paid_total)}</b></div>
-    <div class="kpi"><span>客户数 / 今日报单</span><b>${s.customers || 0} / ${s.today_reports || 0}</b></div>`;
+    <div class="kpi"><span>客户数 / 今日报单</span><b>${s.customers || 0} / ${s.today_reports || 0}</b></div>
+    <div class="kpi ${s.overdue_price ? 'bad' : ''}" title="收到货超过 1 天还没核价"><span>超1天未核价</span><b>${s.overdue_price || 0}</b></div>
+    <div class="kpi ${s.overdue_pay ? 'bad' : ''}" title="核完价超过 3 天还没打款"><span>超3天未打款</span><b>${s.overdue_pay || 0}</b></div>`;
 }
 
 /* ================= 列表 ================= */
@@ -764,7 +773,7 @@ async function loadList(){
   const q = new URLSearchParams({status: S.status, kw: S.kw, page: S.page, size: S.size});
   const r = await api('/api/a/reports?' + q);
   S.list = r.items; S.total = r.total;
-  $('#cntTip').textContent = `共 ${r.total} 条`;
+  $('#cntTip').textContent = `共 ${r.total || 0} 条`;
   if (!r.items.length) {
     $('#tableWrap').innerHTML = '<div class="empty">没有符合条件的报单</div>';
     $('#pager').innerHTML = ''; return;
