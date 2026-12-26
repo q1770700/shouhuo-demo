@@ -174,17 +174,8 @@
   </div>
 
   <div class="wrap">
-    <!-- 报价 -->
-    <section id="tab-price" class="page">
-      <div class="sec">
-        <div class="sec-title"><h3>今日收货价</h3><small id="priceDate"></small></div>
-        <div id="priceList"></div>
-        <div class="hint">报价为参考收货价，实际以到货质检核定为准；成色、批次、效期不同会有差异。</div>
-      </div>
-    </section>
-
     <!-- 报单 -->
-    <section id="tab-new" class="page hide">
+    <section id="tab-new" class="page">
       <div class="sec">
         <div class="sec-title"><h3>新建报单</h3><small>寄货后立即报单</small></div>
         <div class="card">
@@ -202,7 +193,7 @@
             <label>备注（选填）</label>
             <textarea id="note" rows="2" placeholder="例如：外箱有磕碰 / 分两个包裹"></textarea>
           </div>
-          <div class="sum"><span>预计金额</span><b id="preview">¥0.00</b></div>
+          <div class="sum"><span>合计</span><b id="preview">0 件</b></div>
           <button class="btn" id="submitReport" style="margin-top:10px">提交报单</button>
           <div class="hint">一个快递单号只能报一次；同一包裹多件货物请在一张单里添加多项明细。</div>
         </div>
@@ -246,8 +237,7 @@
   </div>
 
   <nav class="tabs">
-    <button data-t="price" class="on"><i>💰</i>报价</button>
-    <button data-t="new"><i>📦</i>报单</button>
+    <button data-t="new" class="on"><i>📦</i>报单</button>
     <button data-t="orders"><i>📋</i>我的报单</button>
     <button data-t="me"><i>👤</i>我的</button>
   </nav>
@@ -355,7 +345,7 @@ const state = { me: null, skus: [], com: {}, orders: [], filter: 'all', items: [
       express_com_name: EXPRESS[r.express_com] || '',
       express_no: String(r.express_no || '').split('#V')[0],
       total_qty: r.items.reduce((s, i) => s + i.qty, 0),
-      expect_amount: r.items.reduce((s, i) => s + i.qty * i.expect_price, 0),
+      expect_amount: 0,  // 客户不报价，价格由我方核价
       amount: r.settle ? r.settle.amount : 0,
       settle_amount: r.settle ? r.settle.amount : 0
     });
@@ -475,11 +465,10 @@ const state = { me: null, skus: [], com: {}, orders: [], filter: 'all', items: [
       if (me.status === 'frozen') fail('账号已被冻结，暂时不能报单，请联系收货方');
       const all = reports();
       if (all.some(r => r.express_no === body.express_no)) fail('这个快递单号已经报过了');
-      if ((body.items || []).some(it => Number(it.expect_price) < 0)) fail('预期单价不能为负');
       if ((body.items || []).some(it => !(Number(it.qty) > 0))) fail('数量必须大于 0');
       const items = (body.items || []).map((it, i) => {
         const s = skus().find(x => x.id === Number(it.sku_id)) || {};
-        return { id: i + 1, sku_id: s.id, sku_name: s.name, spec: s.spec, qty: it.qty, expect_price: it.expect_price ? Math.round(it.expect_price * 100) : s.ref_price };
+        return { id: i + 1, sku_id: s.id, sku_name: s.name, spec: s.spec, qty: it.qty, expect_price: s.ref_price };
       });
       const head = 'SH' + day();
       let maxSeq = 0;
@@ -789,7 +778,6 @@ async function boot(){
   state.com = meta.express_com;
   const sk = await api('/api/c/skus');
   state.skus = sk.items;
-  renderPrice();
   renderPayee();
   buildExpCom();
   if (!state.items.length) addItemRow();
@@ -807,24 +795,6 @@ document.querySelectorAll('.tabs button').forEach(b => {
     window.scrollTo({top: 0});
   };
 });
-
-/* ================= 报价 ================= */
-function renderPrice(){
-  $('#priceDate').textContent = new Date().toLocaleDateString('zh-CN') + ' 更新';
-  const cats = {};
-  state.skus.forEach(s => (cats[s.cat] = cats[s.cat] || []).push(s));
-  $('#priceList').innerHTML = Object.entries(cats).map(([cat, list]) => `
-    <div class="price-cat">
-      <h4>${cat}</h4>
-      <div class="card">
-        ${list.map(s => `
-          <div class="price-row">
-            <div><div class="nm">${s.name}</div><div class="sp">${s.spec}</div></div>
-            <div class="pr">${money(s.ref_price)}<small>/${s.unit}</small></div>
-          </div>`).join('')}
-      </div>
-    </div>`).join('');
-}
 
 /* ================= 报单 ================= */
 function buildExpCom(){
@@ -855,29 +825,26 @@ function renderItems(){
       <div class="field" style="margin-bottom:8px">
         <select data-f="sku_id" data-i="${i}">${skuOptions(Number(it.sku_id))}</select>
       </div>
-      <div class="grid2">
-        <div><label style="font-size:12px;color:var(--sub)">数量</label>
-          <input data-f="qty" data-i="${i}" type="number" min="1" value="${it.qty}" inputmode="numeric"></div>
-        <div><label style="font-size:12px;color:var(--sub)">单价（选填）</label>
-          <input data-f="price" data-i="${i}" type="number" step="0.01" placeholder="${money2(sku.ref_price)}" inputmode="decimal"></div>
+      <div>
+        <label style="font-size:12px;color:var(--sub)">数量</label>
+        <input data-f="qty" data-i="${i}" type="number" min="1" value="${it.qty}" inputmode="numeric">
       </div>
     </div>`;
   }).join('');
-  $('#preview').textContent = money(previewAmount());
+  updatePreview();
 }
-function previewAmount(){
-  return state.items.reduce((sum, it) => {
-    const sku = state.skus.find(s => s.id === Number(it.sku_id)) || {};
-    const p = it.price ? Math.round(parseFloat(it.price) * 100) : (sku.ref_price || 0);
-    return sum + p * (parseInt(it.qty) || 0);
-  }, 0);
+function totalQty(){
+  return state.items.reduce((sum, it) => sum + (parseInt(it.qty) || 0), 0);
+}
+function updatePreview(){
+  $('#preview').textContent = totalQty() + ' 件';
 }
 $('#itemsWrap').addEventListener('input', e => {
   const i = e.target.dataset.i, f = e.target.dataset.f;
   if (i === undefined || !f) return;
   state.items[i][f] = e.target.value;
   if (f === 'sku_id') { state.items[i].price = ''; renderItems(); }
-  $('#preview').textContent = money(previewAmount());
+  updatePreview();
 });
 $('#itemsWrap').addEventListener('change', e => {
   if (e.target.dataset.f === 'sku_id') {
@@ -898,7 +865,7 @@ $('#submitReport').onclick = async () => {
   if (!/^[A-Z0-9]{6,32}$/.test(express_no)) return toast('快递单号格式不对，请检查');
   const items = state.items.map(it => ({
     sku_id: Number(it.sku_id), qty: parseInt(it.qty) || 0,
-    expect_price: it.price ? parseFloat(it.price) : 0
+    expect_price: 0
   })).filter(x => x.sku_id && x.qty > 0);
   if (!items.length) return toast('请至少填写一项货物');
   try {
@@ -908,7 +875,7 @@ $('#submitReport').onclick = async () => {
     toast('报单成功：' + r.code);
     state.items = []; addItemRow();
     $('#expNo').value = ''; $('#note').value = '';
-    $('#preview').textContent = '¥0.00';
+    $('#preview').textContent = '0 件';
     document.querySelector('.tabs button[data-t="orders"]').click();
     state.me = await api('/api/c/me');
     $('#mShipping').textContent = state.me.stat.shipping || 0;
@@ -987,7 +954,7 @@ async function openSheet(id){
   const items = d.items.map(it => {
     const ri = (d.receipt && d.receipt.items || []).find(x => x.report_item_id === it.id);
     return `<div class="rowline">
-      <span>${it.sku_name} ${it.spec}<br><span style="color:var(--sub);font-size:12px">报 ${it.qty} 件 × ${money2(it.expect_price)}</span></span>
+      <span>${it.sku_name} ${it.spec}<br><span style="color:var(--sub);font-size:12px">报 ${it.qty} 件</span></span>
       <span style="text-align:right">${ri ? `实收 ${ri.real_qty} 件<br><span style="color:var(--sub);font-size:12px">${money2(ri.real_price)} · ${ri.grade}${ri.deduction ? ' · 扣' + money2(ri.deduction) : ''}</span>` : '<span style="color:var(--sub)">待收货</span>'}</span>
     </div>`;
   }).join('');

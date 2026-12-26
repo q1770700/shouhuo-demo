@@ -268,7 +268,7 @@ const S = { view: 'work', status: 'all', kw: '', page: 1, size: 20, total: 0, li
       express_com_name: EXPRESS[r.express_com] || '',
       express_no: String(r.express_no || '').split('#V')[0],
       total_qty: r.items.reduce((s, i) => s + i.qty, 0),
-      expect_amount: r.items.reduce((s, i) => s + i.qty * i.expect_price, 0),
+      expect_amount: 0,  // 客户不报价
       amount: r.settle ? r.settle.amount : 0,
       settle_amount: r.settle ? r.settle.amount : 0
     });
@@ -388,11 +388,11 @@ const S = { view: 'work', status: 'all', kw: '', page: 1, size: 20, total: 0, li
       if (me.status === 'frozen') fail('账号已被冻结，暂时不能报单，请联系收货方');
       const all = reports();
       if (all.some(r => r.express_no === body.express_no)) fail('这个快递单号已经报过了');
-      if ((body.items || []).some(it => Number(it.expect_price) < 0)) fail('预期单价不能为负');
+      // 客户只报款式和数量，价格由我方核价；这里忽略客户端传来的任何价格
       if ((body.items || []).some(it => !(Number(it.qty) > 0))) fail('数量必须大于 0');
       const items = (body.items || []).map((it, i) => {
         const s = skus().find(x => x.id === Number(it.sku_id)) || {};
-        return { id: i + 1, sku_id: s.id, sku_name: s.name, spec: s.spec, qty: it.qty, expect_price: it.expect_price ? Math.round(it.expect_price * 100) : s.ref_price };
+        return { id: i + 1, sku_id: s.id, sku_name: s.name, spec: s.spec, qty: it.qty, expect_price: s.ref_price };
       });
       const head = 'SH' + day();
       let maxSeq = 0;
@@ -556,11 +556,18 @@ const S = { view: 'work', status: 'all', kw: '', page: 1, size: 20, total: 0, li
           if (Number(x.deduction) < 0) fail('扣款不能为负');
           if (Number(x.real_price) < 0) fail('实收单价不能为负');
         });
-        const items = raw.map(x => ({
-          report_item_id: Number(x.report_item_id), real_qty: Number(x.real_qty) || 0,
-          grade: x.grade || '良', real_price: Math.round((Number(x.real_price) || 0) * 100),
-          deduction: Math.round((Number(x.deduction) || 0) * 100), remark: x.remark || ''
-        }));
+        const skuList = skus();
+        const items = raw.map(x => {
+          const ri = (r.items || []).find(y => y.id === Number(x.report_item_id)) || {};
+          // 核定单价没填就用这款的参考价，绝不因为客户没报价而按 0 元收货
+          const ref = (skuList.find(k => k.id === ri.sku_id) || {}).ref_price || ri.expect_price || 0;
+          const unit = Number(x.real_price) > 0 ? Math.round(Number(x.real_price) * 100) : ref;
+          return {
+            report_item_id: Number(x.report_item_id), real_qty: Number(x.real_qty) || 0,
+            grade: x.grade || '良', real_price: unit,
+            deduction: Math.round((Number(x.deduction) || 0) * 100), remark: x.remark || ''
+          };
+        });
         r.receipt = { note: body.note || '', photo: body.photo || '', created_at: stamp(), items };
         r.status = 'received'; r.received_at = stamp();
         saveReports(all); addLog('admin', '收货登记', r.code, items.length + ' 项'); return { ok: true };
@@ -649,7 +656,7 @@ const S = { view: 'work', status: 'all', kw: '', page: 1, size: 20, total: 0, li
   }
 
   function exportCsv() {
-    const rows = [['报单号', '客户', '手机号', '快递公司', '快递单号', '状态', '件数', '期望金额(元)', '货款(元)', '扣款(元)', '运费(元)', '应打款(元)', '打款时间', '创建时间']];
+    const rows = [['报单号', '客户', '手机号', '快递公司', '快递单号', '状态', '件数', '金额(元)', '货款(元)', '扣款(元)', '运费(元)', '应打款(元)', '打款时间', '创建时间']];
     reports().slice().sort((a, b) => b.id - a.id).forEach(r => {
       const v = reportView(r);
       rows.push([v.code, v.customer_name, v.customer_phone, v.express_com_name, v.express_no, v.status_label, v.total_qty,
@@ -754,8 +761,7 @@ async function loadList(){
   <table>
     <thead><tr>
       <th style="width:120px">报单号</th><th>客户</th><th style="width:190px">快递</th>
-      <th style="width:60px">件数</th><th style="width:100px">期望金额</th>
-      <th style="width:100px">应打款</th><th style="width:100px">状态</th><th style="width:120px">提交时间</th>
+      <th style="width:60px">件数</th><th style="width:110px">金额</th><th style="width:100px">状态</th><th style="width:120px">提交时间</th>
     </tr></thead>
     <tbody>
     ${r.items.map(o => `
@@ -764,8 +770,7 @@ async function loadList(){
         <td>${o.customer_name}<div class="muted mono" style="font-size:11.5px">${o.customer_phone}</div></td>
         <td>${o.express_com_name || '—'}<div class="muted mono" style="font-size:11.5px">${o.express_no}</div></td>
         <td>${o.total_qty}</td>
-        <td class="mono">${money(o.expect_amount)}</td>
-        <td class="mono">${o.amount ? money(o.amount) : '—'}</td>
+        <td class="mono">${o.amount ? money(o.amount) : '待核价'}</td>
         <td><span class="tag ${tagCls(o.status)}">${o.status_label}</span></td>
         <td class="muted" style="font-size:12.5px">${o.created_at.slice(5, 16)}</td>
       </tr>`).join('')}
@@ -803,7 +808,7 @@ async function openDrawer(id){
       <div class="kv"><span>客户</span><b>${d.customer_name} · ${d.customer_phone}</b></div>
       <div class="kv"><span>快递</span><b>${S.meta.express_com[d.express_com] || '—'} ${d.express_no}</b></div>
       <div class="kv"><span>提交时间</span><b>${d.created_at}</b></div>
-      <div class="kv"><span>客户期望金额</span><b>${money(d.expect_amount)}（${d.total_qty} 件）</b></div>
+      <div class="kv"><span>报单件数</span><b>${d.total_qty} 件（价格待核）</b></div>
       ${d.note ? `<div class="kv"><span>客户备注</span><b style="max-width:65%;text-align:right">${d.note}</b></div>` : ''}
       ${d.reject_reason ? `<div class="kv"><span>拒收原因</span><b style="color:var(--danger)">${d.reject_reason}</b></div>` : ''}
     </div>`;
@@ -827,7 +832,7 @@ async function openDrawer(id){
       body += `<div class="panel"><h4>收货录入（实收 / 成色 / 核定单价 / 扣款）</h4>
         ${items.map(({it, ri}, i) => `
           <div class="rform" data-i="${i}">
-            <div><label>${it.sku_name} ${it.spec}<br><span class="muted">报 ${it.qty} 件 × ${money2(it.expect_price)}</span></label>
+            <div><label>${it.sku_name} ${it.spec}<br><span class="muted">报 ${it.qty} 件 · 参考价 ${money2(it.expect_price)}（可改）</span></label>
               <input data-f="qty" data-ri="${it.id}" type="number" min="0" value="${ri ? ri.real_qty : it.qty}"></div>
             <div><label>成色</label>
               <select data-f="grade" data-ri="${it.id}">
