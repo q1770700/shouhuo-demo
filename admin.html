@@ -182,7 +182,19 @@
 <script>
 const $ = s => document.querySelector(s);
 let MODE = 'local';
-const api = async (p, o = {}) => (MODE === 'local' ? MiniDB.adminApi(p, o) : realApi(p, o));
+
+// ---- 输出转义：客户填的备注/姓名/单号都可能带 HTML，绝不能直接拼进 innerHTML ----
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function escDeep(o) {
+  if (typeof o === 'string') return escHtml(o);
+  if (Array.isArray(o)) return o.map(escDeep);
+  if (o && typeof o === 'object') { const r = {}; for (const k in o) r[k] = escDeep(o[k]); return r; }
+  return o;
+}
+
+const api = async (p, o = {}) => escDeep(MODE === 'local' ? MiniDB.adminApi(p, o) : await realApi(p, o));
 const apiForm = async (p, fd) => {
   if (MODE === 'local') return MiniDB.adminApi(p, {method: 'POST', form: fd});
   const r = await fetch(p, {method: 'POST', body: fd, credentials: 'same-origin'});
