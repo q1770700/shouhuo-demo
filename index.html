@@ -1005,6 +1005,7 @@ async function openSheet(id){
     <div class="sec"><div class="sec-title"><h3>打款凭证</h3></div><div class="card">
       <div class="kv"><span>打款单号</span><b>${d.payment.code}</b></div>
       <div class="kv"><span>金额</span><b>${money(d.payment.amount)}</b></div>
+      ${d.payment.paid_amount && d.payment.paid_amount !== d.payment.amount ? `<div class="kv"><span>实付</span><b style="color:#b45309">${money(d.payment.paid_amount)}（${d.payment.diff < 0 ? '少' : '多'} ${money(Math.abs(d.payment.diff))}）</b></div>${d.payment.note ? `<div class="kv"><span>说明</span><b>${d.payment.note}</b></div>` : ''}` : ''}
       <div class="kv"><span>流水号</span><b>${d.payment.ref_no || '—'}</b></div>
       <div class="kv"><span>时间</span><b>${d.payment.paid_at.slice(0, 16)}</b></div>
       ${d.payment.voucher ? `<img src="${d.payment.voucher}" style="width:100%;border-radius:10px;margin-top:10px">` : ''}

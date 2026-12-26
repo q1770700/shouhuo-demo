@@ -590,11 +590,20 @@ const S = { view: 'work', status: 'all', kw: '', page: 1, size: 20, total: 0, li
       if (act === 'pay') {
         if (r.status !== 'priced') fail('当前状态不能打款');
         if (!String(body.ref_no || '').trim()) fail('请填写转账流水号，便于日后对账');
+        // 实付：不填就按应打款；填了留痕，少打/多给都要写原因
+        const paid = (body.paid_amount === undefined || body.paid_amount === null || body.paid_amount === '')
+          ? r.settle.amount : Math.round(Number(body.paid_amount) * 100);
+        if (!isFinite(paid) || paid < 0) fail('实付金额填得不对');
+        const diff = paid - r.settle.amount;
+        if (diff !== 0 && !String(body.note || '').trim()) fail('实付与应打款差 ' + (Math.abs(diff) / 100).toFixed(2) + ' 元，请写一句原因');
         const pc = 'PAY' + day() + String(all.filter(x => x.payment).length + 1).padStart(4, '0');
-        r.payment = { code: pc, amount: r.settle.amount, method: body.method || '微信', ref_no: body.ref_no || '', voucher: body.voucher || '', paid_at: stamp() };
+        r.payment = { code: pc, amount: r.settle.amount, paid_amount: paid, diff: diff,
+                      method: body.method || '微信', ref_no: body.ref_no || '', voucher: body.voucher || '',
+                      note: String(body.note || '').trim(), paid_at: stamp() };
         r.status = 'paid'; r.paid_at = r.payment.paid_at;
-        saveReports(all); addLog('admin', '打款', r.code, pc + ' / ' + (r.settle.amount / 100).toFixed(2) + ' 元');
-        return { ok: true, code: pc, amount: r.settle.amount };
+        saveReports(all); addLog('admin', '打款', r.code,
+          pc + ' / 应打 ' + (r.settle.amount / 100).toFixed(2) + ' 实付 ' + (paid / 100).toFixed(2) + ' 元');
+        return { ok: true, code: pc, amount: r.settle.amount, paid: paid, diff: diff };
       }
       if (act === 'track') {
         r.tracks.unshift({ state: body.state || '已签收', context: body.context || '', happen_at: stamp(), created_at: stamp() });
@@ -875,6 +884,11 @@ async function openDrawer(id){
         <div><label>方式</label><select id="payMethod"><option value="alipay">支付宝</option><option value="bank">银行卡</option><option value="wechat">微信</option></select></div>
         <div><label>流水号 / 订单号</label><input id="payRef" placeholder="转账凭证上的单号"></div>
       </div>
+      <div class="rform" style="grid-template-columns:1fr 1fr;margin-top:6px">
+        <div><label>实付金额（元，留空=按应打款）</label><input id="payPaid" inputmode="decimal" placeholder="${(d.settle.amount/100).toFixed(2)}"></div>
+        <div><label>差额原因（少打/多给时必填）</label><input id="payNote" placeholder="如：扣运费 30"></div>
+      </div>
+      <div class="muted" id="payDiffTip" style="font-size:12px;margin-top:4px">不填实付金额就按应打款 ${money(d.settle.amount)} 记录。</div>
       <div style="margin-top:6px"><label style="font-size:11.5px;color:var(--sub)">凭证截图（选填）</label>
         <input type="file" id="payVoucher" accept="image/*" style="font-size:12.5px"></div>
       <div class="foot-btns"><button class="btn ok" id="btnPay">标记已打款</button>
@@ -1002,15 +1016,25 @@ function bindDrawerActions(d){
     } catch (e) { toast(e.message); }
   };
 
+  if ($('#payPaid')) $('#payPaid').oninput = () => {
+    const v = parseFloat($('#payPaid').value);
+    const tip = $('#payDiffTip'); if (!tip) return;
+    if (!isFinite(v)) { tip.textContent = '不填实付金额就按应打款 ' + money(d.settle.amount) + ' 记录。'; return; }
+    const diff = Math.round(v * 100) - d.settle.amount;
+    tip.textContent = diff === 0 ? '与应打款一致。'
+      : '比应打款' + (diff < 0 ? '少' : '多') + ' ' + money(Math.abs(diff)) + '，请写一句原因。';
+  };
   if ($('#btnPay')) $('#btnPay').onclick = async () => {
     const ref = $('#payRef').value.trim();
     if (!ref) return toast('请填写转账流水号，便于日后对账');
     try {
       let voucher = '';
       const f = $('#payVoucher'); if (f) voucher = await upload(f);
-      await api(`/api/a/reports/${d.id}/pay`, {method: 'POST', body: JSON.stringify({
-        method: $('#payMethod').value, ref_no: ref, voucher, note: ''
-      })});
+      const paidRaw = ($('#payPaid') ? $('#payPaid').value : '').trim();
+      const noteRaw = ($('#payNote') ? $('#payNote').value : '').trim();
+      const payBody = { method: $('#payMethod').value, ref_no: ref, voucher, note: noteRaw };
+      if (paidRaw) payBody.paid_amount = parseFloat(paidRaw);
+      await api(`/api/a/reports/${d.id}/pay`, {method: 'POST', body: JSON.stringify(payBody)});
       toast('已标记打款'); await openDrawer(d.id); loadSummary(); loadList();
     } catch (e) { toast(e.message); }
   };
